@@ -1,0 +1,22 @@
+# Datos de participantes y grabaciones
+data/
+outputs/
+cache/
+*.bdf
+*.edf
+*.fif
+*.set
+*.fdt
+
+# Entornos y archivos temporales
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.Rhistory
+.RData
+.Rproj.user/
+.env
+.env.*
+.DS_Store
+Thumbs.db
