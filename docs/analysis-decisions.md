@@ -35,6 +35,13 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 - IDs 20 and 23 remain provisionally included in EEG analyses pending signal review.
 - EEG and behavior sample sizes will be established from the final local exclusions for each outcome.
 
+## Planned review of missing EEG markers
+
+- This rule is provisional and has not been applied to any recording. Review each subject and condition separately against the marker for the next screen, which indicates the task ended. Verify that the marker is truly the following screen transition, rather than an unrelated event.
+- If that transition occurs approximately 60 s after the condition's only observed marker at time t, interpret the observed marker as the first (start) marker and take the half-open interval [t, t + 60 s).
+- If the transition occurs approximately 30 s after the only observed marker at time t, interpret it as the second (midpoint) marker and take [t - 30 s, t + 30 s).
+- Divide each validated 60 s interval into twelve consecutive 5 s windows. Document the observed times, interpretation and interval for every reviewed subject-condition; check recording bounds and absence of overlap with other conditions. Do not infer timing or include a condition when its screen transition cannot be established. The numerical tolerance for "approximately" remains to be set before applying the rule.
+
 ## Open checks
 
 - Audit EEG file availability, event markers and channels; visually document signal quality by participant and condition. Subject 30's merged input is `30_test_2023_merged_raw.fif`; verify its Status channel and recording boundaries before spectral extraction.
