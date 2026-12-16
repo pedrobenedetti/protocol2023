@@ -35,7 +35,7 @@ The migrated extraction design uses a shared cleaning step per recording, follow
 | Stage | Files | Input and output |
 |---|---|---|
 | Configuration | config_protocolo.py, config_sujetos.py, config_regiones.py | Recording paths, subject-specific bad channels and ICA exclusions, event rules, bands, and channel regions |
-| EEG input audit | [eeg_power/audit_eeg_inputs.py](eeg_power/audit_eeg_inputs.py) | Checks 24 candidate recordings, subject settings, channels, and expected Status windows before cleaning; subject 30 is the merged EDF |
+| EEG input audit | [eeg_power/audit_eeg_inputs.py](eeg_power/audit_eeg_inputs.py) | Checks 24 candidate recordings, subject settings, channels, and expected Status windows before cleaning; subject 30 uses the merged FIF |
 | Cleaning and orchestration | ejecutar_pipeline.py | BDF or FIF recording to cleaned Raw and ICA cache |
 | Segmentation | segmentacion.py | Status events and cleaned signal to validated blocks and 5 s windows |
 | Estimation | features.py | Windows or whole blocks to spectral, connectivity, and complexity measures |
