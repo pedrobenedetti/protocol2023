@@ -37,7 +37,7 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 
 ## Open checks
 
-- Audit EEG file availability, event markers and channels; visually document signal quality by participant and condition. Subject 30's merged recording is `30_test_2023_Full.edf`; verify its Status channel before spectral extraction.
+- Audit EEG file availability, event markers and channels; visually document signal quality by participant and condition. Subject 30's merged input is `30_test_2023_merged_raw.fif`; verify its Status channel and recording boundaries before spectral extraction.
 - Decide the common behavioral-outlier exclusion list for EEG models after reviewing the local outlier report.
 - Audit feature extraction and regional aggregation before reusing historical results.
 - Fix primary hypotheses, multiplicity correction for later EEG/model analyses, and sensitivity analyses before interpreting final models.
