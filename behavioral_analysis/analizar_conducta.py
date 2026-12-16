@@ -1,7 +1,8 @@
 """Compare behavioral outcomes by experimental group and by sex.
 
-Workflow: local behavioral workbook -> outcome-specific outlier screening ->
-assumption diagnostics -> six independent-sample comparisons -> CSV and PNG.
+Workflow: local behavioral workbook -> groupwise outlier screening ->
+outcome-specific exclusion unions -> assumption diagnostics -> six independent-
+sample comparisons -> CSV and PNG.
 
 Input: one Excel sheet with 25 participant rows and columns subject, Sexo,
 Grupo, REY, AUTo, AUTs, FLU, FLX, ORIo, ORIs. REY is used as stored (rounded).
@@ -9,8 +10,9 @@ Each comparison has two independent groups; after exclusions its sample sizes
 may differ by outcome. The subject is the unit of analysis.
 
 Output: six rows in comparaciones.csv, six rows in supuestos.csv, twelve rows
-in descriptivos.csv, zero or more rows in outliers.csv, six PNG figures, and
-entorno.json. All outputs are replaced on a repeated local execution.
+in descriptivos.csv, zero or more rows in outliers.csv (direct detections) and
+exclusiones.csv (actual analysis exclusions), six PNG figures, and entorno.json.
+All outputs are replaced on a repeated local execution.
 
 Dependencies: Python >=3.10; pandas, openpyxl, NumPy, SciPy, Matplotlib,
 seaborn, cmocean. Actual versions are written to entorno.json at runtime.
@@ -75,7 +77,7 @@ def remove_outliers(data: pd.DataFrame, outcome: str) -> tuple[pd.DataFrame, lis
     """Apply 1.5 x IQR fences within each experimental group for one outcome.
 
     Input: N x participant table. Output: at most N rows and exclusion records.
-    The same outcome-specific filtered table feeds the group and sex contrasts.
+    Detection for each outcome uses the complete cohort before any exclusions.
     Pandas' default linear interpolation defines the quartiles.
     """
     removed = []
@@ -91,6 +93,29 @@ def remove_outliers(data: pd.DataFrame, outcome: str) -> tuple[pd.DataFrame, lis
                             "lower_fence": lower, "upper_fence": upper})
     excluded_ids = {row["subject"] for row in removed}
     return data.loc[~data["subject"].isin(excluded_ids)].copy(), removed
+
+
+def apply_exclusions(data: pd.DataFrame, outcome: str,
+                     detected: dict[str, list[dict]]) -> tuple[pd.DataFrame, list[dict]]:
+    """Apply the union of REY and target-outcome flags to N participant rows.
+
+    REY uses REY flags only. AUTo and AUTs use REY flags plus their own flags,
+    each calculated from the original full cohort. Return the retained table
+    and one exclusion record per subject for this outcome (0 to N rows).
+    """
+    sources = ("REY",) if outcome == "REY" else ("REY", outcome)
+    reasons: dict[str, list[str]] = {}
+    for source in sources:
+        for record in detected[source]:
+            reasons.setdefault(record["subject"], []).append(source)
+    excluded = data.loc[data["subject"].isin(reasons)]
+    exclusions = [
+        {"outcome": outcome, "subject": row["subject"], "Grupo": row["Grupo"],
+         "outcome_value": row[outcome],
+         "criterion_outcomes": ",".join(reasons[row["subject"]])}
+        for _, row in excluded.iterrows()
+    ]
+    return data.loc[~data["subject"].isin(reasons)].copy(), exclusions
 
 
 def _mean_sem(values: np.ndarray) -> tuple[float, float]:
@@ -218,11 +243,15 @@ def main() -> None:
     import cmocean  # Fail before writing any results if the palette is unavailable.
 
     data = load_behavior(INPUT_FILE)
-    comparison_rows, diagnostic_rows, descriptive_rows, outlier_rows = [], [], [], []
+    comparison_rows, diagnostic_rows, descriptive_rows = [], [], []
+    outlier_rows, exclusion_rows = [], []
+    detected = {outcome: remove_outliers(data, outcome)[1] for outcome in OUTCOMES}
+    for outcome in OUTCOMES:
+        outlier_rows.extend(detected[outcome])
     figures = []
     for outcome in OUTCOMES:
-        filtered, removed = remove_outliers(data, outcome)
-        outlier_rows.extend(removed)
+        filtered, exclusions = apply_exclusions(data, outcome, detected)
+        exclusion_rows.extend(exclusions)
         for factor, levels, suffix in (("Grupo", GROUPS, "grupo"),
                                        ("Sexo", SEXES, "sexo")):
             comparison, diagnostics, descriptives = compare(filtered, outcome, factor, levels)
@@ -243,6 +272,9 @@ def main() -> None:
     pd.DataFrame(outlier_rows,
                  columns=("outcome", "subject", "Grupo", "value", "lower_fence", "upper_fence")
                  ).to_csv(OUTPUT_DIR / "outliers.csv", index=False, encoding="utf-8-sig")
+    pd.DataFrame(exclusion_rows,
+                 columns=("outcome", "subject", "Grupo", "outcome_value", "criterion_outcomes")
+                 ).to_csv(OUTPUT_DIR / "exclusiones.csv", index=False, encoding="utf-8-sig")
     (OUTPUT_DIR / "entorno.json").write_text(
         json.dumps(_package_versions(), ensure_ascii=False, indent=2), encoding="utf-8")
     for filtered, comparison, descriptives, path in figures:
