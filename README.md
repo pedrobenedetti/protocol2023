@@ -10,10 +10,23 @@ The final analysis uses a local root directory at D:\Doctorado\protocol2023\anal
 
 ## Analysis definitions
 
-- REY is the test score divided by the participant's training score, with full numerical precision.
+- REY is conceptually the test score divided by the training score. The current behavioral comparisons use the rounded REY column in the input workbook, by explicit analysis decision.
 - AUTo is fluency + flexibility + objective originality; AUTs uses subjective originality instead. The primary AUT variant remains to be selected.
 - Experimental groups are Novelty and Habituation. Behavioral outliers and EEG quality exclusions are applied separately and recorded in [analysis decisions](docs/analysis-decisions.md).
 - The participant is the unit of inference and predictive validation. PCA and elastic net are exploratory until the final modelling plan is fixed.
+
+## Behavioral comparisons
+
+[behavioral_analysis/analizar_conducta.py](behavioral_analysis/analizar_conducta.py) is the local entry point for six comparisons. Copy it to the local Scripts/behavioral_analysis directory and run it with the local Python interpreter; no participant analysis has been executed in this repository.
+
+- Input: D:\Doctorado\protocol2023\analisisFinal\Protocolo2023_conducta.xlsx, sheet Hoja1, one participant per row, with subject, Sexo (M/F), Grupo, rounded REY, AUTo, AUTs, and AUT components.
+- Screen outliers separately for REY, AUTo, and AUTs using 1.5 × IQR Tukey fences within each experimental group. Use the same outcome-specific retained participants for the group and sex comparisons. EEG quality exclusions do not affect behavior.
+- Compare Novelty versus Habituation and male versus female (pooled across experimental groups, without adjustment) for each of the three outcomes. Participant observations are independent by design.
+- For each contrast, calculate Shapiro-Wilk normality diagnostics in both groups and a median-centered Levene diagnostic. If both Shapiro p values are at least 0.05, use a two-sided Welch t-test; otherwise use a two-sided Mann-Whitney U test with the tie-corrected asymptotic method. Unequal variances alone do not change the Welch test. Mann-Whitney addresses distributions rather than means.
+- Output: six comparison rows, six diagnostic rows, twelve descriptive rows, an outcome-specific outlier log, runtime package versions, and six PNG figures beneath Resultados/Conducta. Every run replaces these named output files.
+- Figures use cmocean.cm.curl (Novelty 0.27, Habituation 0.92, male 0.08, female 0.73). Bars show mean ± SEM, with nonoverlapping black participant points and the raw p value and test name. Raw p values are reported without multiplicity adjustment; do not interpret six separate p values as a familywise confirmatory result.
+
+The behavior script requires Python 3.10 or newer plus NumPy, pandas, openpyxl, SciPy, Matplotlib, seaborn, and cmocean. The local run records the actual versions in entorno.json. Its input is 25 participant rows in the current workbook; exclusions can change the number contributing to each outcome. Figures and tables are generated only when Pedro runs the script locally.
 
 ## EEG extraction workflow
 
