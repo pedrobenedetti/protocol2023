@@ -18,15 +18,15 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 
 - Agreed rule: apply Tukey fences separately by experimental group and outcome, `[Q1 - 1.5 × IQR, Q3 + 1.5 × IQR]`.
 - Earlier screening of the unrounded REY score flagged IDs 02 and 15. The final script recalculates the fences using the rounded input and records the resulting exclusions locally; historical counts must not be assumed to carry over.
-- AUT exclusions will be specified separately for each outcome. A REY exclusion is not automatically applied to AUT or to EEG measures.
-- This rule was selected after examining the dataset; the chronology must be reported in the thesis and manuscript.
+- Determine REY, AUTo, and AUTs outliers independently on the complete cohort within each experimental group. Exclude REY outliers from REY analyses; for AUTo and AUTs, exclude the union of REY outliers and that variant's own outliers. Do not carry behavioral exclusions into EEG-only measures automatically.
+- The IQR rule was selected after examining the dataset. The inherited REY exclusion for AUT was added on 2026-12-16 after reviewing the first behavioral run. This chronology and any sensitivity to the change must be reported in the thesis and manuscript.
 
 ## Behavioral comparison tests
 
 - Six independent-sample contrasts: three outcomes by experimental group and the same three by sex. Sex contrasts pool both experimental groups without adjustment.
 - For each contrast, inspect Shapiro-Wilk p values within each level and report median-centered Levene p as a variance diagnostic. Use two-sided Welch if both normality p values are at least 0.05; otherwise use two-sided Mann-Whitney U with tie correction.
 - Report raw p values only. The six comparisons are exploratory with respect to multiple testing. Bar plots are descriptive mean ± SEM with black nonoverlapping points even if Mann-Whitney is selected; label the actual test used.
-- This rule was agreed before running the new script on participant data. The normality gate and the rounded/discrete scores should be discussed as limitations when interpreting results.
+- The test-selection rule preceded the first participant-data run; the inherited REY exclusion was added afterward. Discuss the normality gate, rounded/discrete scores, and the analysis-decision chronology when interpreting results.
 
 ## EEG quality
 
