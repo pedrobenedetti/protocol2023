@@ -18,7 +18,7 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 
 - Agreed rule: apply Tukey fences separately by experimental group and outcome, `[Q1 - 1.5 × IQR, Q3 + 1.5 × IQR]`.
 - Earlier screening of the unrounded REY score flagged IDs 02 and 15. The final script recalculates the fences using the rounded input and records the resulting exclusions locally; historical counts must not be assumed to carry over.
-- Determine REY, AUTo, and AUTs outliers independently on the complete cohort within each experimental group. Exclude REY outliers from REY analyses; for AUTo and AUTs, exclude the union of REY outliers and that variant's own outliers. Do not carry behavioral exclusions into EEG-only measures automatically.
+- Determine REY, AUTo, and AUTs outliers independently on the complete cohort within each experimental group. Exclude REY outliers from REY analyses; for AUTo and AUTs, exclude the union of REY outliers and that variant's own outliers. Behavioral outlier exclusions also apply to the final EEG band-power analysis, but the common exclusion list for its three-condition repeated-measures design remains to be selected after reviewing the detected outliers. Do not silently filter participants at the extraction stage.
 - The IQR rule was selected after examining the dataset. The inherited REY exclusion for AUT was added on 2026-12-16 after reviewing the first behavioral run. This chronology and any sensitivity to the change must be reported in the thesis and manuscript.
 
 ## Behavioral comparison tests
@@ -37,7 +37,8 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 
 ## Open checks
 
-- Verify EEG file availability and visually document signal quality by participant and condition.
+- Audit EEG file availability, event markers and channels; visually document signal quality by participant and condition. Subject 30's merged recording is `30_test_2023_Full.edf`; verify its Status channel before spectral extraction.
+- Decide the common behavioral-outlier exclusion list for EEG models after reviewing the local outlier report.
 - Audit feature extraction and regional aggregation before reusing historical results.
 - Fix primary hypotheses, multiplicity correction for later EEG/model analyses, and sensitivity analyses before interpreting final models.
 - Fit preprocessing, PCA, and elastic net hyperparameters within participant-level cross-validation folds for predictive analyses.
