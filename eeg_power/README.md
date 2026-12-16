@@ -1,4 +1,4 @@
-# EEG theta and alpha power: input audit
+# EEG theta and alpha power: input and event audits
 
 `audit_eeg_inputs.py` is the first stage of the final band-power workflow. Copy the
 repository's existing `config_protocolo.py`, `config_sujetos.py`,
@@ -15,6 +15,13 @@ Raw recordings -> input/event audit -> cleaning and 5 s windows -> band power
 This audit does **not** filter, interpolate, run ICA, calculate power, assess
 visual signal quality, or apply behavioral outlier exclusions. Its findings
 must be reviewed before the estimation and statistical stages are run.
+
+`list_event_markers.py` follows up a questionable event audit. Copy it to
+`Scripts/eeg_power/list_event_markers.py`; edit `RECORDING_FILE` at the top to
+select a BDF, EDF or FIF. For subject 30, start with
+`30_test_2023_merged_raw.fif`, then inspect `30_test_2023_Full.edf`,
+`30_test_2023.bdf` and `30_test_2023_bis.bdf` if necessary. This script is
+read-only and does not merge files or assign missing condition times.
 
 ## Inputs and outputs
 
@@ -40,6 +47,21 @@ Results replace the same names each time under
 | `auditoria_entradas.csv` | 24 rows x summary columns; input availability, channels, marker counts and windows |
 | `auditoria_problemas.csv` | Zero or more rows x 3 columns (`subject`, `condition`, `message`) |
 | `auditoria_entorno.json` | Paths, exclusions, settings, protocol and actual runtime package versions |
+
+The marker script writes stable names under `Resultados/EEG/Marcas`:
+
+| File | Shape / meaning |
+| --- | --- |
+| `marcas_<recording-stem>.csv` | N rows x 9 columns, one per stimulus-channel transition (including return to zero) or MNE annotation; N may be zero |
+| `metadatos_<recording-stem>.json` | Input path, sampling rate, file duration, channel names/types, stimulus channels, event counts and runtime versions |
+
+Run `python Scripts/eeg_power/list_event_markers.py` on Pedro's computer.
+Times are seconds and HH:MM:SS.mmm from the beginning of the selected file.
+`sample_absolute` additionally accounts for MNE `first_samp`; annotations
+retain their descriptions and durations. All codes are reported after the
+protocol's 16-bit Status mask, including codes other than 40/60/100; only
+returns to zero are omitted from the printed onset list. The CSV keeps them.
+Outputs for the same selected file overwrite prior results on rerun.
 
 Run locally with `python Scripts/eeg_power/audit_eeg_inputs.py`. Inspect every
 row marked `review`, `missing` or `error` and verify the EDF's `Status` channel.
