@@ -1,18 +1,18 @@
 # Protocol2023
 
-Análisis reproducible del experimento de novedad contextual, memoria visual (Figura Compleja de Rey) y pensamiento divergente (AUT) con EEG humano.
+Reproducible analysis of a human EEG experiment on contextual novelty, visual memory (Rey–Osterrieth Complex Figure), and divergent thinking (Alternative Uses Task, AUT).
 
-## Estado
+## Status
 
-Este repositorio inicia una versión limpia para los análisis finales de la tesis doctoral y el artículo. El procesamiento histórico está conservado en [Protocol2023-legacy](https://github.com/pedrobenedetti/Protocol2023-legacy) y el desarrollo anterior de extracción de features EEG en [EEG-FeatExt](https://github.com/pedrobenedetti/EEG-FeatExt). Los scripts se incorporarán aquí cuando se revisen y validen para el análisis final.
+This repository starts a clean version of the analyses for the doctoral thesis and manuscript. Historical processing scripts remain in [Protocol2023-legacy](https://github.com/pedrobenedetti/Protocol2023-legacy), and earlier EEG feature extraction work remains in [EEG-FeatExt](https://github.com/pedrobenedetti/EEG-FeatExt). Scripts will be added here after review and validation for the final analysis.
 
-## Definiciones de trabajo
+## Working definitions
 
-- REY: puntaje en el test dividido por el puntaje obtenido durante el entrenamiento (`Puntaje / Train`). Los cálculos conservan la precisión completa.
-- AUT: fluencia + flexibilidad + originalidad objetiva (`AUTo`) o subjetiva (`AUTs`). El criterio principal entre ambas correcciones está pendiente.
-- EEG: reposo (40), evocación de REY (60) y AUT (100). Las exclusiones por calidad EEG se documentan por separado de las exclusiones conductuales.
-- La unidad de inferencia y validación predictiva es el participante. PCA y elastic net son análisis exploratorios hasta completar la revisión del pipeline y sus resultados.
+- REY: test score divided by the score obtained during training (`Test score / Training score`). Calculations retain full precision.
+- AUT: fluency + flexibility + objective originality (`AUTo`) or subjective originality (`AUTs`). The primary scoring variant has not yet been selected.
+- EEG: resting (event 40), REY recall (event 60), and AUT (event 100). EEG quality exclusions are recorded separately from behavioral exclusions.
+- The participant is the unit of inference and predictive validation. PCA and elastic net remain exploratory pending review of the pipeline and its results.
 
-## Datos
+## Data
 
-No incorporar a este repositorio público grabaciones EEG, planillas con nombres ni datos individuales identificables. Los datos de entrada y las salidas locales quedan fuera del control de versiones mediante `.gitignore`.
+Do not commit EEG recordings, spreadsheets containing names, or directly identifying participant data to this public repository. Local input data and outputs are excluded by `.gitignore`.
