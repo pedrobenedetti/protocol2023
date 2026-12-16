@@ -33,7 +33,7 @@ from segmentacion import build_intervals, extract_events
 
 
 EEG_EXCLUSIONS = {"12_test_2023": "EEG technical issue"}
-RECORDING_NAMES = {"30_test_2023_merged_raw": "30_test_2023_Full.edf"}
+RECORDING_NAMES = {"30_test_2023_merged_raw": "30_test_2023_merged_raw.fif"}
 EXPECTED_WINDOWS = 12
 FIELDS = (
     "subject", "recording", "status", "error", "sfreq_hz", "n_samples",
