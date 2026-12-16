@@ -28,13 +28,13 @@ read-only and does not merge files or assign missing condition times.
 The first lines of the script set `BASE_DIR` to
 `D:\Doctorado\protocol2023\analisisFinal`. All other paths are derived from it.
 The BDF recordings live one directory above the root. Subject 30 is mapped to
-`30_test_2023_Full.edf`, while its subject-specific settings retain the key
+`30_test_2023_merged_raw.fif`; its subject-specific settings use the key
 `30_test_2023_merged_raw`. Subject 12 is excluded from EEG auditing; 20 and 23
 remain provisionally included. IDs 32 and 33 are not in the configuration.
 
 | Input | Shape / meaning |
 | --- | --- |
-| BDF/FIF files, plus the merged EDF for 30 | One continuous recording per subject; 24 candidates |
+| BDF files, plus the merged FIF for 30 | One continuous recording per subject; 24 candidates |
 | `SUBJECT_CONFIG` | Subject -> bad channels and manually excluded ICA component indices |
 | `REGIONS` | Five nonoverlapping sets of BioSemi EEG channel names |
 | `PROTOCOL` and `Status` | Three conditions, each 60 s, with repeated marker at 30 s; 12 expected 5 s windows |
@@ -64,10 +64,9 @@ returns to zero are omitted from the printed onset list. The CSV keeps them.
 Outputs for the same selected file overwrite prior results on rerun.
 
 Run locally with `python Scripts/eeg_power/audit_eeg_inputs.py`. Inspect every
-row marked `review`, `missing` or `error` and verify the EDF's `Status` channel.
-If `Status` is absent, this script records annotations but does not invent event
-times from the two source BDFs. If EDF metadata or event alignment must be
-reconstructed, resolve that separately before spectral estimation.
+row marked `review`, `missing` or `error` and verify the merged FIF's `Status`
+channel. If `Status` is absent in a selected recording, this script records
+annotations but does not invent event times from the source BDFs.
 
 ## Dependencies
 
