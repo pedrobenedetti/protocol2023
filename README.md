@@ -36,6 +36,7 @@ The migrated extraction design uses a shared cleaning step per recording, follow
 |---|---|---|
 | Configuration | config_protocolo.py, config_sujetos.py, config_regiones.py | Recording paths, subject-specific bad channels and ICA exclusions, event rules, bands, and channel regions |
 | EEG input audit | [eeg_power/audit_eeg_inputs.py](eeg_power/audit_eeg_inputs.py) | Checks 24 candidate recordings, settings, channels, and event marks; subject 30 uses the merged FIF |
+| Visual cleaning review | [eeg_power/review_cleaning.py](eeg_power/review_cleaning.py) | Checks previous bad-channel and saved ICA exclusions, one participant at a time, without refitting or overwriting the cached EEG |
 | Final band power | [eeg_power/extract_theta_alpha_power.py](eeg_power/extract_theta_alpha_power.py) | Verifies existing clean/ICA cache; reconstructs the full 60 s intervals, including eight manually classified single marks; exports 5 s theta/alpha power and participant-condition-zone means |
 | Cleaning and orchestration | ejecutar_pipeline.py | BDF or FIF recording to cleaned Raw and ICA cache |
 | Segmentation | segmentacion.py | Status events and cleaned signal to validated blocks and 5 s windows |
