@@ -62,3 +62,9 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 - Three planned paired condition contrasts per zone, group and band, with paired t-tests or Wilcoxon signed-rank according to normality of the paired differences. Two-sided raw pairwise p values; no multiplicity correction. The analysis does not directly test between-group interactions.
 - Add the three marginal paired condition comparisons per group and band (12 tests), averaging the five zones equally for each participant on the selected analysis scale. Use the same paired test-selection rule and raw p values. Keep marginal and regional outputs separate.
 - See [eeg_power/README.md](../eeg_power/README.md) for execution, model details and output definitions.
+
+## Between-group absolute-power analysis
+
+- Separate mixed ANOVA Group × Condition × Zone per band; group is between subjects and condition/zone are within subjects. Use Type-III equally weighted group means and pooled Greenhouse–Geisser correction for within effects. Same cohort as section 7; default log10 scale, selectable linear.
+- Run four scopes of planned independent Novelty vs Habituation contrasts: overall, by condition, by zone, and by condition × zone. Welch t-test or Mann–Whitney U according to Shapiro–Wilk; 48 raw two-sided p values, no multiplicity correction.
+- New entry point `eeg_power/analyze_theta_alpha_groups.py`; local output `Resultados/EEG/PotenciaBandas/Estadistica_Grupos`. Previous within-group outputs are archived locally by the user.
