@@ -35,7 +35,8 @@ The migrated extraction design uses a shared cleaning step per recording, follow
 | Stage | Files | Input and output |
 |---|---|---|
 | Configuration | config_protocolo.py, config_sujetos.py, config_regiones.py | Recording paths, subject-specific bad channels and ICA exclusions, event rules, bands, and channel regions |
-| EEG input audit | [eeg_power/audit_eeg_inputs.py](eeg_power/audit_eeg_inputs.py) | Checks 24 candidate recordings, subject settings, channels, and expected Status windows before cleaning; subject 30 uses the merged FIF |
+| EEG input audit | [eeg_power/audit_eeg_inputs.py](eeg_power/audit_eeg_inputs.py) | Checks 24 candidate recordings, settings, channels, and event marks; subject 30 uses the merged FIF |
+| Final band power | [eeg_power/extract_theta_alpha_power.py](eeg_power/extract_theta_alpha_power.py) | Verifies existing clean/ICA cache; reconstructs the full 60 s intervals, including eight manually classified single marks; exports 5 s theta/alpha power and participant-condition-zone means |
 | Cleaning and orchestration | ejecutar_pipeline.py | BDF or FIF recording to cleaned Raw and ICA cache |
 | Segmentation | segmentacion.py | Status events and cleaned signal to validated blocks and 5 s windows |
 | Estimation | features.py | Windows or whole blocks to spectral, connectivity, and complexity measures |
@@ -54,7 +55,7 @@ Normalization, PCA, and statistical modelling follow the wide transformation. Ea
 | 60 | REY recall | 60 s | 60 at 30 s | 12 × 5 s |
 | 100 | AUT | 60 s | 100 at 30 s | 12 × 5 s |
 
-The second occurrence of each event code validates the midpoint of the same block. Sample intervals use half-open boundaries so adjacent windows do not share a sample. The original Status channel remains intact. Missing or inconsistent markers invalidate the affected condition and are recorded rather than silently shortening a block. The implementation also supports fixed intervals, intervals ending at a marker, and event-relative intervals; these alternatives do not change the current protocol by default.
+The second occurrence of each event code validates the midpoint of the same block. Sample intervals use half-open boundaries so adjacent windows do not share a sample. The original Status channel remains intact. The final band-power extractor recovers eight manually classified single-mark conditions using the next-screen transition and rejects unclassified or inconsistent timings. The legacy segmentation module alone can leave a single-mark condition as a partial 30 s block; do not use that partial output for the final band-power comparisons. The implementation also supports fixed intervals, intervals ending at a marker, and event-relative intervals; these alternatives do not change the current protocol by default.
 
 ### Shared cleaning and feature definitions
 
@@ -70,7 +71,7 @@ The output name spec_period_* replaces the former spec_theta_*: the quantity is 
 
 The extraction output is EEG_features_subject_level.xlsx, with one row per subject × band × condition and separate sheets for provenance, intervals, issues, quality, and regions. Detailed NPZ arrays and JSON descriptors retain axes, channel/region names, interval definitions, parameters, and versions. Event records, the effective configuration, a code snapshot, and an execution log support auditing. Failed or partial computations are recorded; missing values are not replaced with zero. A completed run must still be checked for issues and valid contributions.
 
-The upstream implementation creates a separate directory for each run. Before it is adopted for final analyses, adapt this behavior to stable paths beneath Resultados and verify that a rerun safely replaces prior outputs.
+The final band-power extractor writes stable files under Resultados/EEG/PotenciaBandas and replaces them on successful rerun. The upstream multi-feature pipeline still creates a separate directory for each run and needs separate review before adoption for other final analyses.
 
 ## Verification and dependencies
 
