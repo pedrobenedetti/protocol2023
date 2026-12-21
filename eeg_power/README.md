@@ -256,6 +256,16 @@ its merged-FIF recording suffix. No EEG power outliers are removed automatically
   distribution; review that assumption when interpreting non-normal contrasts.
   No multiplicity adjustment is applied. The paired tests use participant IDs,
   not epochs or channels as independent observations.
+- Also run the same three planned contrasts on marginal condition means, one
+  set per group and band (12 additional tests). For each participant, average
+  the five zone values with equal weight on the selected analysis scale;
+  this is the marginal condition mean used by the condition main effect.
+  In log10 mode, average the five log10 regional powers (the log10 of their
+  geometric mean in linear units), rather than logging their arithmetic mean.
+  The independent paired observations and SEM are participant-level; use the
+  same Shapiro–Wilk and paired t-test/Wilcoxon rule and raw p values.
+  Marginal contrasts complement the within-zone contrasts and remain separate
+  in the output tables. They are computed regardless of omnibus significance.
 
 Method references: [repeated-measures ANOVA](https://meth.ikmz.uzh.ch/RepeatedMeasurements.html),
 [Greenhouse–Geisser epsilon](https://simfit.uk/ANOVA_repeat_measures.pdf),
@@ -272,12 +282,15 @@ All files are saved in `Resultados/EEG/PotenciaBandas/Estadistica`.
 | `assumptions.csv` | 56 rows: Shapiro–Wilk per orthogonal effect contrast, group and band |
 | `comparisons.csv` | 60 rows: paired tests, sample size, mean/median differences, normality, statistic, df when applicable, raw p |
 | `descriptives.csv` | 60 rows: N, mean, SD, SEM, median on selected scale |
+| `comparisons_marginal.csv` | 12 rows: three paired contrasts per group and band, with `zone=all_zones_mean`; same fields as `comparisons.csv` |
+| `descriptives_marginal.csv` | 12 rows: participant-level mean, SD, SEM, median for the three marginal conditions per group and band |
 | `exclusions.csv` | Four study IDs, group and exclusion reason |
 | `environment.json` | Python/package versions, input and script SHA-256, sample counts, chosen scale and methods |
 | `Figuras/{theta,alpha}_{novelty,habituation}.png` | Four PNGs, 300 dpi; five regional panels each, three bars (mean ± SEM), black swarm points, raw paired p labels with test abbreviation |
+| `Figuras/{theta,alpha}_{novelty,habituation}_marginal.png` | Four additional single-panel PNGs of the marginal condition means, same style and raw paired p labels |
 
 Figures adopt the behavioral style and `cmocean.cm.curl` positions 0.27
-(Novelty) and 0.92 (Habituation). Figures of the same band share y-axis limits.
+(Novelty) and 0.92 (Habituation). For each band, regional figures share y-axis limits across groups; marginal figures have their own shared limits across groups.
 A zero baseline is retained on both scales. In log10 mode the plotted mean and
 SEM refer to the transformed values. The same filenames are used on reruns.
 
@@ -290,8 +303,8 @@ SEM refer to the transformed values. The same filenames are used on reruns.
 | `subject_cube` | One group-band long table (N × 15 rows) | N × 3 × 5 float array |
 | `normality` | N-vector of effect scores or paired differences | Shapiro W, p and flag |
 | `repeated_measures_anova` | N × 3 × 5 array, group, band | Three ANOVA effect and fourteen diagnostic records |
-| `paired_comparisons` | N × 3 × 5 array, group, band | Fifteen paired-test and fifteen descriptive records |
-| `plot_band_group` | Group-band table, paired tests, descriptives, common y limits, output path | One 5-panel PNG |
+| `paired_comparisons` | N × 3 × K array, group, band, K zone labels (K=5 regional or K=1 marginal) | 3K paired-test records and 3K descriptive records |
+| `plot_band_group` | Group-band table, paired tests, descriptives, common y limits, output path, marginal flag | One regional 5-panel or marginal single-panel PNG |
 | `main` | Local inputs and settings | All local result tables and figures |
 
 Use the existing behavioral analysis environment (Python 3.10+). Historical
@@ -307,3 +320,8 @@ and figure rendering were exercised on fictional data. The verification
 environment did not have cmocean, so the synthetic rendering used a temporary
 substitute colormap; the production script uses cmocean. No inferential
 analysis was run on participant data in the verification environment.
+
+The marginal-analysis extension was verified with fictional N=8 and N=13
+samples on both scales against direct participant-level equal-zone means,
+paired SciPy tests, and SEM calculations. The complete synthetic workflow
+produced the expected regional and marginal CSV dimensions and eight PNGs.
