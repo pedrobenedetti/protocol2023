@@ -1,7 +1,7 @@
 # EEG theta and alpha power
 
 This directory contains the input audit, event inspection, and final absolute
-band-power extraction for Protocol 2023. The EEG recordings and all analysis
+band-power extraction and statistical analysis for Protocol 2023. The EEG recordings and all analysis
 outputs remain on Pedro's computer.
 
 ## 1. Workflow
@@ -10,7 +10,7 @@ outputs remain on Pedro's computer.
 Raw BDF/FIF -> input/event audit -> existing reviewed clean/ICA cache
            -> corrected 60 s condition intervals -> 12 five-second epochs
            -> channel PSD archive -> theta/alpha integration -> zone means
-           -> participant-condition-zone means -> later statistical analysis
+           -> participant-condition-zone means -> statistical analysis and figures
 ```
 
 `audit_eeg_inputs.py` was used for the original input audit of 24 EEG candidates
@@ -192,3 +192,118 @@ and archive serialization/output hashes. The spectral test used SciPy's Welch
 implementation with the same parameters; MNE was unavailable in the verification
 environment. No participant recordings were processed here. Final execution and
 review of local outputs remain necessary.
+
+## 7. Statistical analysis of absolute theta and alpha power
+
+Run `analyze_theta_alpha_power.py` after successful extraction and review of
+`power_subject_condition_zone.csv`. This step does not reopen the recordings
+or extract EEG features again. Its working directory can be anywhere.
+
+### Local inputs and execution
+
+| Input / setting | Path relative to `BASE_DIR` | Dimensions |
+| --- | --- | --- |
+| Extracted means | `Resultados/EEG/PotenciaBandas/power_subject_condition_zone.csv` | 23 × 3 × 5 × 2 = 690 rows |
+| Behavioral workbook | `Protocolo2023_conducta.xlsx`, sheet `Hoja1` | 25 participant rows; only subject and Grupo are used |
+| Entry point | `Scripts/eeg_power/analyze_theta_alpha_power.py` | Python script |
+
+```powershell
+python "D:\Doctorado\protocol2023\analisisFinal\Scripts\eeg_power\analyze_theta_alpha_power.py"
+```
+
+Set `BASE_DIR` at the top of the script if the project is moved.
+Set `POWER_SCALE = "linear"` (default) to analyze absolute power in µV², or
+`POWER_SCALE = "log10"` to analyze log10(power / 1 µV²). The transformation
+is applied to the participant-condition-zone-band arithmetic means after
+extraction; both statistics and plots use the selected scale.
+
+The agreed memory-focused EEG cohort excludes 02 and 15 (REY outliers), 12
+and 23 (EEG exclusions). The AUT-only outliers 01 and 11 remain eligible.
+The script validates a complete 21 × 3 × 5 × 2 = 630-row design, with 13 Novelty
+and 8 Habituation participants; ID 30 is joined by its numeric ID despite
+its merged-FIF recording suffix. No EEG power outliers are removed automatically.
+
+### Statistical model and assumptions
+
+- Fit four two-factor repeated-measures ANOVAs, one per band and experimental
+  group. Within-subject factors: condition (Resting, REY, AUT) and zone
+  (frontal, central, left temporal, right temporal, occipital). Report their
+  main effects and interaction; subject is the independent sampling unit.
+  These models do not directly test differences between groups.
+- For each effect, orthonormal Helmert contrasts isolate its within-subject
+  sum of squares and corresponding subject-by-effect error term. For effect
+  dimension d and N participants, the unadjusted F has df d and (N−1)d.
+  Partial eta-squared is SS_effect / (SS_effect + SS_error).
+- Assess normality with Shapiro–Wilk (alpha 0.05) on each participant-level
+  orthogonal contrast score (2 for condition, 4 for zone, 8 for interaction).
+  A rejection or constant score flags the relevant ANOVA effect as provisional;
+  review the diagnostics and consider the log scale before interpretation.
+  Non-rejection does not establish multivariate normality, especially with
+  this sample size. Independence between participants follows the design.
+- Quantify sphericity using Greenhouse–Geisser epsilon calculated from the
+  covariance of each effect's orthonormal contrast scores. Report Mauchly's
+  first-order chi-square approximation when covariance is full rank and N > d;
+  otherwise label it not estimable (the 8-dimensional interaction in the
+  Habituation sample has at most rank 7). Use Greenhouse–Geisser-adjusted
+  degrees of freedom for all omnibus p values; also report the unadjusted
+  values. This addresses sphericity, not multiplicity across tests.
+- Independently of omnibus significance, run the three planned paired
+  comparisons within each zone, group and band: Resting–REY, Resting–AUT,
+  REY–AUT (60 tests). Apply Shapiro–Wilk to participant differences. If normality
+  is not rejected use a two-sided paired t-test; otherwise use two-sided
+  Wilcoxon signed-rank (SciPy auto method, zero differences discarded except
+  all-zero differences return p=1). Wilcoxon assumes a symmetric difference
+  distribution; review that assumption when interpreting non-normal contrasts.
+  No multiplicity adjustment is applied. The paired tests use participant IDs,
+  not epochs or channels as independent observations.
+
+Method references: [repeated-measures ANOVA](https://meth.ikmz.uzh.ch/RepeatedMeasurements.html),
+[Greenhouse–Geisser epsilon](https://simfit.uk/ANOVA_repeat_measures.pdf),
+[Mauchly's test](https://pingouin-stats.org/generated/pingouin.sphericity.html),
+[Wilcoxon signed-rank test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.wilcoxon.html).
+
+### Local outputs (replaced on rerun)
+
+All files are saved in `Resultados/EEG/PotenciaBandas/Estadistica`.
+
+| Output | Dimensions / meaning |
+| --- | --- |
+| `anova.csv` | 12 rows: four models × three effects; F, df, both p values, epsilon, Mauchly diagnostics, partial eta-squared and normality flag |
+| `assumptions.csv` | 56 rows: Shapiro–Wilk per orthogonal effect contrast, group and band |
+| `comparisons.csv` | 60 rows: paired tests, sample size, mean/median differences, normality, statistic, df when applicable, raw p |
+| `descriptives.csv` | 60 rows: N, mean, SD, SEM, median on selected scale |
+| `exclusions.csv` | Four study IDs, group and exclusion reason |
+| `environment.json` | Python/package versions, input and script SHA-256, sample counts, chosen scale and methods |
+| `Figuras/{theta,alpha}_{novelty,habituation}.png` | Four PNGs, 300 dpi; five regional panels each, three bars (mean ± SEM), black swarm points, raw paired p labels with test abbreviation |
+
+Figures adopt the behavioral style and `cmocean.cm.curl` positions 0.27
+(Novelty) and 0.92 (Habituation). Figures of the same band share y-axis limits.
+A zero baseline is retained on both scales. In log10 mode the plotted mean and
+SEM refer to the transformed values. The same filenames are used on reruns.
+
+### Functions and dependencies
+
+| Function | Inputs | Outputs |
+| --- | --- | --- |
+| `participant_id` | One ID/recording stem | Two-digit ID string |
+| `load_data` | Power CSV and Excel path | 630-row selected long table and 4-row exclusion table |
+| `subject_cube` | One group-band long table (N × 15 rows) | N × 3 × 5 float array |
+| `normality` | N-vector of effect scores or paired differences | Shapiro W, p and flag |
+| `repeated_measures_anova` | N × 3 × 5 array, group, band | Three ANOVA effect and fourteen diagnostic records |
+| `paired_comparisons` | N × 3 × 5 array, group, band | Fifteen paired-test and fifteen descriptive records |
+| `plot_band_group` | Group-band table, paired tests, descriptives, common y limits, output path | One 5-panel PNG |
+| `main` | Local inputs and settings | All local result tables and figures |
+
+Use the existing behavioral analysis environment (Python 3.10+). Historical
+local versions: Python 3.10.7, pandas 2.2.2, openpyxl 3.1.5, NumPy 2.2.6,
+SciPy 1.15.3, Matplotlib 3.10.3, seaborn 0.13.2, cmocean 4.0.3. No additional
+ANOVA package is required. Exact runtime versions are recorded in the output
+JSON; no upgrades to the cleaning environment are required.
+
+Verification: compiled successfully; synthetic N=8 and N=13 designs matched
+independent classical sums-of-squares calculations for all three F tests.
+Paired results matched SciPy, and both scales, the ID join, table dimensions,
+and figure rendering were exercised on fictional data. The verification
+environment did not have cmocean, so the synthetic rendering used a temporary
+substitute colormap; the production script uses cmocean. No inferential
+analysis was run on participant data in the verification environment.
