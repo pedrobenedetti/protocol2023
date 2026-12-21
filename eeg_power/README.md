@@ -82,11 +82,14 @@ are applied later when defining the statistical analysis sample.
 
 Ordinary blocks start at the first condition marker; the midpoint marker must
 occur 30 s later, within `MARK_TOLERANCE_SECONDS` in `config_protocolo.py`
-(default 0.1 s in the repository). If the next-screen event is present, check
-that it occurs approximately 60 s after the first marker. If that event is
-slightly earlier than the nominal end, shift the full block to end at the
-actual screen transition, checking the midpoint again. The shift is at most
-the stated tolerance, and is recorded in the interval table.
+(default 0.1 s in the repository). A next-screen event at or after the nominal
+60 s end is compatible with the two observed condition markers, including
+when the screen is delayed by more than the midpoint tolerance. Analyze the
+first 60 s only. If the screen is slightly earlier than the nominal end,
+shift the full block to end at the actual screen transition, checking the
+midpoint again. The shift is at most the stated tolerance; a greater early
+transition stops extraction and reports the observed marker times. The
+interval table records the screen delay relative to the nominal end.
 
 For the eight adjudicated single-marker cases, use the actual next-screen
 marker as the exclusive end, and reconstruct the start exactly 60 s earlier.
@@ -142,7 +145,7 @@ statistical tests are created here. Do not commit the generated outputs to GitHu
 | `power_psd.npz` | 23 × 3 × 12 × 128 × 146 float64 PSD values, in µV²/Hz; explicit coordinate arrays |
 | `power_epochs.csv` | 8,280 rows × 10 columns; one subject-condition-epoch-zone-band, power, time bounds and channel count |
 | `power_subject_condition_zone.csv` | 690 rows × 8 columns; mean power for one subject-condition-zone-band, epoch and channel counts |
-| `power_intervals.csv` | 69 rows; condition block sample/time bounds, observed markers, next-screen marker, position, recovery method |
+| `power_intervals.csv` | 69 rows; condition block sample/time bounds, observed markers, next-screen marker and delay, position, recovery method |
 | `power_windows.csv` | 828 rows; subject, condition, epoch, sample bounds |
 | `power_provenance.json` | Versions, interpreter, source/cache/output hashes, exclusions, method, parameters, PSD axes and shape |
 
