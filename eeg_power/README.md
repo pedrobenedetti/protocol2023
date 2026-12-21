@@ -79,7 +79,7 @@ not an asserted version of the user's local environment.
 
 ## Next stage
 
-`extract_theta_alpha_power.py` is the next step. Copy it to
+`extract_theta_alpha_power.py` is the extraction step **after** cleaning has been completed and its ICA choices have been reviewed. It cannot process raw BDF/FIF recordings on its own. Copy it to
 `Scripts/eeg_power/extract_theta_alpha_power.py` on the Windows PC; keep the
 repository's `features.py`, `config_protocolo.py`, `config_sujetos.py`,
 `config_regiones.py`, `segmentacion.py`, and `salidas.py` directly in `Scripts`.
