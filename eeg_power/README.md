@@ -325,3 +325,147 @@ The marginal-analysis extension was verified with fictional N=8 and N=13
 samples on both scales against direct participant-level equal-zone means,
 paired SciPy tests, and SEM calculations. The complete synthetic workflow
 produced the expected regional and marginal CSV dimensions and eight PNGs.
+
+## 8. Between-group theta and alpha power analysis
+
+`analyze_theta_alpha_groups.py` is the separate between-group analysis of the
+same absolute participant-level power data. Keep `analyze_theta_alpha_power.py`
+from section 7 in the same `Scripts/eeg_power` directory: the new script imports
+its cohort validation, participant indexing, normality diagnostic and factor
+definitions. It does not run the earlier within-group ANOVAs. The new script's
+own `BASE_DIR` and `POWER_SCALE` control all paths and the scale.
+
+### Execution and cohort
+
+```powershell
+python "D:\Doctorado\protocol2023\analisisFinal\Scripts\eeg_power\analyze_theta_alpha_groups.py"
+```
+
+Default `POWER_SCALE = "log10"`; `"linear"` is also supported. The selected scale
+is applied to the extracted participant-condition-zone means; all tests,
+descriptives and figures use that scale. No new EEG extraction is needed.
+The inputs and exclusions are identical to section 7 (630 selected long-format
+rows, 21 participants: 13 Novelty, 8 Habituation, 3 conditions, 5 zones, 2 bands).
+
+The earlier two-way results can be archived locally by the user as
+`EstadisticaLog10_2w` and `EstadisticaLinear_2w`. This new script writes only
+to `Resultados/EEG/PotenciaBandas/Estadistica_Grupos`. Each rerun replaces its
+own results; the user can rename the output directory to retain a chosen scale.
+
+### Statistical analysis
+
+Fit a mixed three-factor ANOVA independently for theta and alpha:
+
+- Group: Novelty/Habituation, between subjects.
+- Condition: Resting/REY/AUT, within subjects.
+- Zone: five regions, within subjects.
+- Include all three main effects, three two-factor interactions and the
+  Group × Condition × Zone interaction (seven effects per band).
+  Participant is the sampling unit, nested within group.
+
+Use Type-III hypotheses (equal weight of the two group means for within-subject
+main effects, rather than weighting by sample size). For each effect, project
+each participant's 3 × 5 measurements onto orthonormal contrast scores of
+dimension d=1 (group), 2 (condition), 4 (zone), or 8 (condition × zone).
+A two-group linear model in each score space estimates group-specific means.
+The residual SS is the sum of squared deviations from those means; its df is
+(N−2)d. For a group effect or group interaction the hypothesis SS is the
+squared norm of the difference of the score means, divided by 1/n_N+1/n_H.
+For within-subject main effects and condition × zone it is the squared norm
+of the equally weighted group mean of scores, divided by (1/n_N+1/n_H)/4.
+Each F is the hypothesis mean square divided by the appropriate residual
+mean square. Partial eta-squared is hypothesis SS divided by hypothesis plus
+error SS. Use pooled within-group residual covariance to calculate
+Greenhouse–Geisser epsilon for within-subject effects and their group
+interactions; the group main effect has epsilon=1. Report both unadjusted
+and GG degrees of freedom and p values. The GG adjustment addresses
+sphericity, not multiplicity.
+
+Check Shapiro–Wilk separately within each group and median-centered Levene
+across groups on each orthogonal contrast score. Flag the corresponding
+ANOVA effects for review if a diagnostic rejects at alpha 0.05 or cannot
+be assessed. These checks do not establish joint normality or equality of
+the full covariance matrices; the pooled univariate ANOVA assumes comparable
+covariance across groups, which matters with unequal sample sizes. GG epsilon
+is reported for each within effect; there is no separate Mauchly test in this
+mixed model. Independence between subjects follows the experimental design.
+See [Fox and Weisberg, multivariate linear models and repeated measures](https://staff.ustc.edu.cn/~zwp/teach/MVA/Appendix-Multivariate-Linear-Models.pdf)
+and [neurostatistics and unequal sample sizes](https://pmc.ncbi.nlm.nih.gov/articles/PMC5777851/).
+
+#### Planned between-group comparisons
+
+For each band, compare Novelty vs Habituation at four scopes:
+
+| Scope | Number per band | Participant-level value |
+| --- | ---: | --- |
+| `overall` | 1 | Equal average of all 3 conditions and 5 zones |
+| `condition` | 3 | Each condition averaged equally across 5 zones |
+| `zone` | 5 | Each zone averaged equally across 3 conditions |
+| `condition_zone` | 15 | Each condition-zone cell |
+
+This gives 24 comparisons per band (48 total). The averaging is performed
+within participant on the selected analysis scale. For log10 power, the
+average of logs corresponds to the log of the geometric mean in linear
+units. Apply Shapiro–Wilk to each group's participant values; if neither
+rejects normality, use two-sided Welch t-test, otherwise two-sided
+Mann–Whitney U (SciPy automatic method). Report normality and median-centered
+Levene diagnostics, raw two-sided p values, statistic, df when applicable,
+and descriptives. Mann–Whitney compares distributions/ranks; a location-only
+interpretation requires additional distributional assumptions. Comparisons
+are planned and computed independently of omnibus significance. No
+multiplicity adjustment is applied. Group differences are Novelty minus
+Habituation. The direct group × condition interaction addresses whether
+condition effects differ between experimental groups.
+
+### Local outputs
+
+All outputs are in `Resultados/EEG/PotenciaBandas/Estadistica_Grupos`.
+
+| File | Dimensions / meaning |
+| --- | --- |
+| `anova.csv` | 14 rows: 2 models × 7 effects, F, SS, df, both p values, GG epsilon, partial eta-squared and assumption flags |
+| `assumptions.csv` | 30 rows: 15 orthogonal scores × 2 bands; Shapiro–Wilk for each group and Levene |
+| `comparisons.csv` | 48 rows; separate scopes, independent group tests, assumption diagnostics and raw p |
+| `descriptives.csv` | 96 rows: two groups × 48 comparisons, mean, SD, SEM, median and N |
+| `main_effects_descriptives.csv` | 20 rows: 2 bands × (2 group + 3 condition + 5 zone levels). Condition/zone means use equal group weights; SEM = sqrt(SEM_N²+SEM_H²)/2 |
+| `exclusions.csv` | 4 participant exclusion records |
+| `environment.json` | Actual interpreter/package versions, selected scale, sample and methods, SHA-256 of both scripts and inputs |
+| `Figuras/{theta,alpha}_main_effects.png` | 2 figures, panels for group/condition/zone main effects; omnibus ANOVA p |
+| `Figuras/{theta,alpha}_by_condition.png` | 2 figures, three marginal condition-specific group comparisons |
+| `Figuras/{theta,alpha}_by_zone.png` | 2 figures, five marginal zone-specific group comparisons |
+| `Figuras/{theta,alpha}_by_condition_zone.png` | 2 figures, five zone panels with three condition-specific group comparisons |
+
+Eight PNGs (300 dpi). Bars are means ± SEM with black individual dots.
+Group colors are `cmocean.cm.curl(0.27)` and `cmocean.cm.curl(0.92)`;
+the collapsed condition/zone main effects use position 0.4. Main-effect
+condition/zone bars estimate equally weighted group means despite unequal dot
+counts. Report the ANOVA p in main-effect and interaction titles with an
+asterisk for flagged assumptions. Pairwise brackets report raw p with t
+(Welch) or U (Mann–Whitney). For the group main effect the omnibus ANOVA p
+and the independent comparison p can differ because the tests are different.
+Regional panels of each band use shared y-axis limits.
+
+### Functions and dependencies
+
+| Function | Input | Output |
+| --- | --- | --- |
+| `mixed_anova` | Two group arrays N_g × 3 × 5, band | 7 ANOVA effects and 15 diagnostic rows |
+| `aggregate_power` | 630 selected long-format rows | 1008 participant-level values for four scopes |
+| `compare_groups` | 1008 participant-level values | 48 comparison and 96 descriptive rows |
+| `main_effect_descriptives` | 96 group-specific descriptive rows | 20 equal-group-weight or group-specific main-effect rows |
+| `p_label` | One numeric p value | Plot label string |
+| `y_limits` | Participant values and mean/SEM rows | Lower and upper common data bounds |
+| `draw_group_panel` | Axis, 21 × K participant values, 2K descriptives, K tests, K labels, limits | Paired group bars and p annotations; no return |
+| `draw_main_panel` | Axis, 21 × K participant marginal values, K main-effect descriptives, K labels | Main-effect bars and dots; no return |
+| `plot_band` | One-band participant values, descriptives, tests, 7 effects, 10 main-effect descriptives, directory | 4 PNGs |
+| `main` | Local inputs and settings | Complete result tables and 8 PNGs |
+
+Uses the same Python and dependencies documented in section 7; no extra
+ANOVA package is needed. The script was compiled and verified on fictional
+N=13 and N=8 data on both scales: all seven mixed ANOVA F statistics and
+hypothesis/error sums of squares agreed with an independently specified
+two-column general linear model in a Kronecker-product contrast basis.
+All four comparison scopes agreed with direct SciPy tests; main-effect
+marginal means/SEMs, CSV dimensions and eight PNGs were checked. The
+verification environment used a temporary substitute colormap because
+cmocean was not installed. The real analysis must run locally.
