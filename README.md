@@ -37,7 +37,7 @@ The migrated extraction design uses a shared cleaning step per recording, follow
 | Configuration | config_protocolo.py, config_sujetos.py, config_regiones.py | Recording paths, subject-specific bad channels and ICA exclusions, event rules, bands, and channel regions |
 | EEG input audit | [eeg_power/audit_eeg_inputs.py](eeg_power/audit_eeg_inputs.py) | Historical audit of 24 candidate recordings before quality exclusion of 23; checks settings, channels, and event marks; subject 30 uses the merged FIF |
 | Final band power | [eeg_power/extract_theta_alpha_power.py](eeg_power/extract_theta_alpha_power.py) | Verifies approved clean/ICA cache for 23 participants; reconstructs 60 s intervals, archives full 1–30 Hz PSDs for 12 × 5 s epochs per condition, integrates theta/alpha power, and exports participant-condition-zone means |
-| Absolute-power statistics | [eeg_power/analyze_theta_alpha_power.py](eeg_power/analyze_theta_alpha_power.py) | Within-group condition × zone repeated-measures ANOVAs and paired tests; selectable linear/log10 participant power; local CSVs and PNGs |
+| Absolute-power statistics | [eeg_power/analyze_theta_alpha_power.py](eeg_power/analyze_theta_alpha_power.py) | Within-group condition × zone repeated-measures ANOVAs, regional and marginal paired condition contrasts; selectable linear/log10 participant power; local CSVs and PNGs |
 | Cleaning and orchestration | ejecutar_pipeline.py | BDF or FIF recording to cleaned Raw and ICA cache |
 | Segmentation | segmentacion.py | Status events and cleaned signal to validated blocks and 5 s windows |
 | Estimation | features.py | Windows or whole blocks to spectral, connectivity, and complexity measures |
