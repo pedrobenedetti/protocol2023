@@ -60,7 +60,7 @@ The second occurrence of each event code validates the midpoint of the same bloc
 
 ### Shared cleaning and feature definitions
 
-The extraction pipeline specifies a 50 Hz notch filter, EXG1/EXG2 reference, optional bad-channel interpolation, 1–30 Hz FIR filtering, resampling to 500 Hz, and one manually reviewed ICA solution per subject. It assumes BioSemi 128 channel names and a Status channel. Reuse of cleaned data requires matching input content, settings, exclusions, relevant software versions, and cleaning code.
+The extraction pipeline specifies a 50 Hz notch filter, referencing to the mean of EXG1/EXG2 (confirmed by the experimenter as reference electrodes), optional bad-channel interpolation, 1–30 Hz FIR filtering, resampling to 500 Hz, and one manually reviewed ICA solution per subject. It assumes BioSemi 128 channel names and a Status channel. Reuse of cleaned data requires matching input content, settings, exclusions, relevant software versions, and cleaning code.
 
 The configured bands are delta 1–4 Hz, theta 4–8 Hz, alpha 8–12 Hz, and beta 12–30 Hz. Spectral parametrization, wSMI, permutation entropy, Lempel–Ziv complexity, and transfer entropy are computed on 5 s windows with their estimator-specific processing. LZC and TE are broadband; repeated values in band-labelled rows are not separate band estimates.
 
