@@ -1,7 +1,8 @@
 """Re-extract full 60 s EEG conditions and integrate theta/alpha PSD per 5 s.
 
 Workflow: verified historical clean_raw.fif -> corrected event intervals ->
-5 s windows -> channel band power -> zone means -> subject-condition means.
+5 s windows -> channel PSD archive and band power -> zone means ->
+subject-condition means. All 12 windows are retained in each condition.
 Run on Pedro's local Windows computer; no ICA is fitted by this script.
 """
 from pathlib import Path
@@ -11,7 +12,7 @@ import inspect
 import json
 import os
 import sys
-from uuid import uuid4
+from tempfile import TemporaryDirectory
 
 # EDIT ONLY THIS ROOT PATH when moving the project.
 BASE_DIR = Path(r"D:\Doctorado\protocol2023\analisisFinal")
@@ -35,6 +36,11 @@ from segmentacion import extract_events
 
 BANDS_HZ = {"theta": (4.0, 8.0), "alpha": (8.0, 12.0)}
 WINDOW_SECONDS = 5
+SFREQ_HZ = 500.0
+N_EPOCHS = 12
+PSD_RANGE_HZ = (1.0, 30.0)
+FREQUENCIES_HZ = np.arange(5, 151, dtype=float) / WINDOW_SECONDS
+CHANNEL_NAMES = [f"{bank}{number}" for bank in "ABCD" for number in range(1, 33)]
 MARK_TOLERANCE_SECONDS = cfg.MARK_TOLERANCE_SECONDS
 # Manually adjudicated by Pedro using the following screen transition.
 SINGLE_MARKER_POSITION = {
@@ -47,14 +53,21 @@ SINGLE_MARKER_POSITION = {
     ("22_test_2023", 100): "second",
     ("34_test_2023", 100): "first",
 }
-EXCLUDED_EEG = {"12_test_2023"}
+EXCLUDED_EEG = {"12_test_2023", "23_test_2023"}
 EXPECTED_CONDITIONS = (40, 60, 100)
 
 
 def versions():
     """Return installed version strings; no participant data are involved."""
-    return {name: importlib.metadata.version(name)
-            for name in ("mne", "numpy", "scipy", "scikit-learn", "pandas")}
+    packages = ("mne", "numpy", "scipy", "scikit-learn", "pandas",
+                "mne-connectivity", "matplotlib", "specparam")
+    result = {}
+    for name in packages:
+        try:
+            result[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            result[name] = None
+    return result
 
 
 def cache_for_subject(subject, settings, package_versions):
@@ -100,10 +113,12 @@ def intervals_for_subject(subject, events, n_times, sfreq):
     marker 50/70/110. For a lone first marker it occurs ~60 s before the screen;
     for a lone second marker ~30 s before it. End is the actual screen sample,
     and start is exactly 60 s earlier. In the usual two-marker case the first
-    marker is the start and the second must be ~30 s after it.
+    marker is the start and the second must be ~30 s after it. If a validated
+    screen is slightly earlier than the nominal end, anchor the full block
+    to that screen to avoid sampling the following task.
     """
     step = int(round(WINDOW_SECONDS * sfreq))
-    length = 12 * step
+    length = N_EPOCHS * step
     half = length // 2
     tolerance = int(round(MARK_TOLERANCE_SECONDS * sfreq))
     if step < 1 or abs(step / sfreq - WINDOW_SECONDS) > 1 / sfreq:
@@ -147,6 +162,12 @@ def intervals_for_subject(subject, events, n_times, sfreq):
                 raise ValueError(f"{subject} {rule['name']}: next screen outside 60 s tolerance")
             position = "both"
             method = "two_marks"
+            if screen is not None and screen["sample"] < stop:
+                stop = screen["sample"]
+                start = stop - length
+                method = "two_marks_early_screen"
+                if abs(markers[1]["sample"] - (start + half)) > tolerance:
+                    raise ValueError(f"{subject} {rule['name']}: second mark inconsistent with early screen")
         if start < 0 or stop > n_times or stop - start != length:
             raise ValueError(f"{subject} {rule['name']}: 60 s interval outside recording")
         relevant_codes = set(EXPECTED_CONDITIONS) | {50, 70, 110}
@@ -163,7 +184,7 @@ def intervals_for_subject(subject, events, n_times, sfreq):
                            observed_marker_samples=[e["sample"] for e in markers],
                            screen_sample=screen["sample"] if screen else None,
                            position=position, method=method))
-        for index in range(12):
+        for index in range(N_EPOCHS):
             windows.append(dict(subject=subject, condition=rule["name"],
                                 condition_code=condition, epoch=index + 1,
                                 start_sample=start + index * step,
@@ -175,57 +196,95 @@ def intervals_for_subject(subject, events, n_times, sfreq):
 
 
 def validate_regions(raw):
-    """Map five disjoint zones to EEG channel indices; require all channels."""
+    """Return zone -> indices into the fixed 128-channel BioSemi PSD axis.
+
+    Input: cleaned Raw with EEG channels A1..D32. Output: five lists of integer
+    indices in CHANNEL_NAMES order, independent of the channel order in the FIF.
+    Every EEG channel must belong to exactly one zone.
+    """
     eeg = set(raw.ch_names[i] for i in mne.pick_types(raw.info, eeg=True, exclude=[]))
     all_names = [channel for names in REGIONS.values() for channel in names]
-    if len(set(all_names)) != len(all_names) or set(all_names) != eeg:
+    if (len(set(all_names)) != len(all_names) or set(all_names) != eeg
+            or eeg != set(CHANNEL_NAMES)):
         raise ValueError(f"Region definitions must partition EEG channels; "
                          f"missing={sorted(set(all_names)-eeg)} extra={sorted(eeg-set(all_names))}")
     if len(REGIONS) != 5 or raw.info["bads"]:
         raise ValueError(f"Expected five zones and fully interpolated clean EEG; bads={raw.info['bads']}")
-    return {zone: [raw.ch_names.index(ch) for ch in names] for zone, names in REGIONS.items()}
+    return {zone: [CHANNEL_NAMES.index(ch) for ch in names] for zone, names in REGIONS.items()}
 
 
-def validate_annotations(raw, windows):
-    """Reject epochs touching any BAD or boundary annotation (seconds from Raw start)."""
+def validate_recording_boundaries(raw, blocks):
+    """Ensure that the 60 s blocks do not cross a recording discontinuity.
+
+    Input: cleaned Raw and three block intervals. Output: None or ValueError.
+    No residual artifact annotations are used to reject epochs. Only actual
+    recording joins or acquisition skips invalidate a continuous interval.
+    """
     sfreq = raw.info["sfreq"]
     for ann in raw.annotations:
-        if "bad" not in ann["description"].lower() and "boundary" not in ann["description"].lower():
+        description = ann["description"].lower()
+        if "boundary" not in description and "acq_skip" not in description:
             continue
         onset = ann["onset"] - raw.first_time
         end = onset + ann["duration"]
-        for window in windows:
-            a, b = window["start_sample"] / sfreq, window["stop_sample"] / sfreq
-            if (a <= onset < b) if ann["duration"] == 0 else (a < end and b > onset):
-                raise ValueError(f"{window['subject']} {window['condition']} epoch {window['epoch']} "
-                                 f"crosses {ann['description']} annotation")
+        for block in blocks:
+            a, b = block["start_sample"] / sfreq, block["stop_sample"] / sfreq
+            crosses = (a < onset < b) if ann["duration"] == 0 else (a < end and b > onset)
+            if crosses:
+                raise ValueError(f"{block['subject']} {block['condition']}: block crosses "
+                                 f"recording discontinuity {ann['description']}")
 
 
 def power_rows(raw, windows, zone_indices):
-    """Return 120 rows/condition: epoch x 5 zones x 2 bands, power in µV².
+    """Return (360 epoch-zone-band rows, subject PSD array).
 
-    Input: cleaned Raw and 36 5 s intervals. Welch: full 5 s Hamming window,
-    0.2 Hz bins at 500 Hz, PSD density V²/Hz, no overlap. Trapezoidal integral
-    includes both band edges; mean channel powers (linear scale) within zones.
+    Inputs: cleaned Raw, 36 five-second intervals, and zone -> PSD channel
+    indices. Subject PSD shape: (3 conditions, 12 epochs, 128 channels,
+    146 frequencies), float64, in µV²/Hz. Each epoch uses a full 5 s Hamming
+    window (one Welch segment) with 0.2 Hz frequency spacing and no overlap.
+    Trapezoidal integration includes both edges of each band. Channel powers
+    are averaged in the linear domain within each zone, in µV².
     """
     sfreq = raw.info["sfreq"]
+    if sfreq != SFREQ_HZ:
+        raise ValueError(f"Expected cleaned sampling rate {SFREQ_HZ} Hz, got {sfreq} Hz")
+    subject_psd = np.empty((len(EXPECTED_CONDITIONS), N_EPOCHS, len(CHANNEL_NAMES),
+                            len(FREQUENCIES_HZ)), dtype=np.float64)
+    filled = set()
     rows = []
     for window in windows:
         a, b = window["start_sample"], window["stop_sample"]
-        data = raw.get_data(start=a, stop=b, picks="eeg")
+        # Reading explicit names preserves the same channel axis across subjects.
+        # Do not reject residual artifact annotations or change the cached Raw.
+        data = raw.get_data(start=a, stop=b, picks=CHANNEL_NAMES, reject_by_annotation=None)
+        if data.shape != (len(CHANNEL_NAMES), int(SFREQ_HZ * WINDOW_SECONDS)):
+            raise ValueError(f"Unexpected epoch data shape: {data.shape}")
         if not np.isfinite(data).all():
             raise ValueError(f"{window['subject']}: nonfinite EEG in epoch {window['epoch']}")
-        eeg_indices = list(mne.pick_types(raw.info, eeg=True, exclude=[]))
+        # One tapered periodogram per epoch; preserve the full spectrum before
+        # integration for subsequent periodic/aperiodic parameterization.
         psd, freq = mne.time_frequency.psd_array_welch(
-            data, sfreq=sfreq, fmin=4, fmax=12, n_fft=b-a, n_per_seg=b-a,
-            n_overlap=0, window="hamming", average="mean", verbose=False)
+            data, sfreq=sfreq, fmin=PSD_RANGE_HZ[0], fmax=PSD_RANGE_HZ[1],
+            n_fft=b-a, n_per_seg=b-a, n_overlap=0, window="hamming",
+            average="mean", remove_dc=True, verbose=False)
+        if freq.shape != FREQUENCIES_HZ.shape or not np.allclose(freq, FREQUENCIES_HZ, rtol=0, atol=1e-9):
+            raise ValueError(f"Unexpected PSD frequency grid: {freq}")
+        if psd.shape != (len(CHANNEL_NAMES), len(FREQUENCIES_HZ)):
+            raise ValueError(f"Unexpected PSD shape: {psd.shape}")
+        psd = psd * 1e12  # MNE EEG data in volts -> density in µV²/Hz.
+        if not np.isfinite(psd).all() or np.any(psd < 0):
+            raise ValueError(f"{window['subject']}: invalid PSD in epoch {window['epoch']}")
+        position = (EXPECTED_CONDITIONS.index(window["condition_code"]), window["epoch"] - 1)
+        if position in filled or not 0 <= position[1] < N_EPOCHS:
+            raise ValueError(f"Invalid or duplicate epoch index: {position}")
+        subject_psd[position] = psd
+        filled.add(position)
         for band, (lo, hi) in BANDS_HZ.items():
             mask = (freq >= lo - 1e-9) & (freq <= hi + 1e-9)
             if mask.sum() < 2 or abs(freq[mask][0]-lo) > 1e-9 or abs(freq[mask][-1]-hi) > 1e-9:
                 raise ValueError(f"{band}: PSD grid missing band edge; cannot integrate exactly")
-            channel_power = trapezoid(psd[:, mask], x=freq[mask], axis=-1) * 1e12
-            for zone, raw_indices in zone_indices.items():
-                positions = [eeg_indices.index(i) for i in raw_indices]
+            channel_power = trapezoid(psd[:, mask], x=freq[mask], axis=-1)
+            for zone, positions in zone_indices.items():
                 value = float(np.mean(channel_power[positions]))
                 if not np.isfinite(value) or value < 0:
                     raise ValueError(f"{window['subject']} {zone} {band}: invalid power {value}")
@@ -233,77 +292,109 @@ def power_rows(raw, windows, zone_indices):
                                  condition_code=window["condition_code"], epoch=window["epoch"],
                                  zone=zone, band=band, power_uv2=value,
                                  start_s=a/sfreq, stop_s=b/sfreq,
-                                 n_channels=len(raw_indices)))
-    return rows
+                                 n_channels=len(positions)))
+    if len(filled) != len(EXPECTED_CONDITIONS) * N_EPOCHS:
+        raise ValueError("Incomplete subject PSD array")
+    return rows, subject_psd
 
 
-def replace_outputs(frames, provenance):
-    """Overwrite stable CSV/JSON names after every subject has succeeded."""
+def replace_outputs(frames, psd_array, subjects, provenance):
+    """Write CSV/NPZ/JSON outputs after a complete, validated extraction.
+
+    Inputs: four data frames, PSD tensor (23,3,12,128,146), subject axis and
+    provenance dict. Outputs: six stable local filenames. Stage every file
+    before replacement; publish the checksum manifest last. An interrupted
+    replacement is detectable by comparing the recorded output hashes.
+    """
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    for name, frame in frames.items():
-        target = OUTPUT_DIR / f"{name}.csv"
-        temporary = target.with_name(f".{name}.{uuid4().hex}.tmp")
-        try:
-            frame.to_csv(temporary, index=False, encoding="utf-8-sig", float_format="%.17g")
-            os.replace(temporary, target)
-        finally:
-            temporary.unlink(missing_ok=True)
-    target = OUTPUT_DIR / "power_provenance.json"
-    temporary = target.with_name(f".{target.name}.{uuid4().hex}.tmp")
-    try:
-        temporary.write_text(json.dumps(jsonable(provenance), indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(temporary, target)
-    finally:
-        temporary.unlink(missing_ok=True)
+    with TemporaryDirectory(prefix=".power_stage_", dir=OUTPUT_DIR) as stage_dir:
+        stage = Path(stage_dir)
+        for name, frame in frames.items():
+            frame.to_csv(stage / f"{name}.csv", index=False, encoding="utf-8-sig", float_format="%.17g")
+        zone_by_channel = {ch: zone for zone, channels in REGIONS.items() for ch in channels}
+        np.savez_compressed(
+            stage / "power_psd.npz", psd_uv2_hz=psd_array,
+            subject_names=np.asarray(subjects, dtype=str),
+            condition_codes=np.asarray(EXPECTED_CONDITIONS, dtype=int),
+            condition_names=np.asarray([cfg.PROTOCOL[c]["name"] for c in EXPECTED_CONDITIONS], dtype=str),
+            epoch_numbers=np.arange(1, N_EPOCHS + 1),
+            channel_names=np.asarray(CHANNEL_NAMES, dtype=str),
+            channel_zones=np.asarray([zone_by_channel[ch] for ch in CHANNEL_NAMES], dtype=str),
+            frequencies_hz=FREQUENCIES_HZ, sfreq_hz=np.asarray(SFREQ_HZ))
+        files = sorted(stage.iterdir())
+        provenance["output_sha256"] = {p.name: sha256_file(p) for p in files}
+        manifest = stage / "power_provenance.json"
+        manifest.write_text(json.dumps(jsonable(provenance), indent=2, ensure_ascii=False,
+                                       allow_nan=False), encoding="utf-8")
+        for file in files + [manifest]:
+            os.replace(file, OUTPUT_DIR / file.name)
 
 
 def main():
     """Re-extract all eligible subjects or fail without publishing partial data."""
     subjects = [s for s in SUBJECT_CONFIG if s not in EXCLUDED_EEG]
-    if len(subjects) != 24 or set(EXCLUDED_EEG) - set(SUBJECT_CONFIG):
-        raise ValueError("Expected 24 EEG candidates and exclusion of participant 12")
+    if len(subjects) != 23 or set(EXCLUDED_EEG) - set(SUBJECT_CONFIG):
+        raise ValueError("Expected 23 EEG candidates after excluding participants 12 and 23")
     if set(SINGLE_MARKER_POSITION) - {(s, c) for s in subjects for c in EXPECTED_CONDITIONS}:
         raise ValueError("Single-marker adjudication refers to unknown participant/condition")
     package_versions = versions()
     rows, blocks, windows_all, sources = [], [], [], []
-    for subject in subjects:
+    psd_array = np.empty((len(subjects), len(EXPECTED_CONDITIONS), N_EPOCHS,
+                          len(CHANNEL_NAMES), len(FREQUENCIES_HZ)), dtype=np.float64)
+    for subject_index, subject in enumerate(subjects):
         print(f"Verifying and extracting {subject} ...", flush=True)
         clean_path, origin = cache_for_subject(subject, SUBJECT_CONFIG[subject], package_versions)
         raw = mne.io.read_raw_fif(clean_path, preload=False, verbose="ERROR")
-        if cfg.STATUS_CHANNEL not in raw.ch_names:
-            raise ValueError(f"{subject}: Status absent in clean FIF")
-        zone_indices = validate_regions(raw)
-        events = extract_events(raw, cfg.STATUS_CHANNEL, cfg.STATUS_MASK)
-        subject_blocks, subject_windows = intervals_for_subject(subject, events, raw.n_times, raw.info["sfreq"])
-        validate_annotations(raw, subject_windows)
-        rows.extend(power_rows(raw, subject_windows, zone_indices))
-        blocks.extend(subject_blocks)
-        windows_all.extend(subject_windows)
-        sources.append(dict(subject=subject, **origin, sfreq=raw.info["sfreq"], n_events=len(events)))
-        raw.close()
+        try:
+            if cfg.STATUS_CHANNEL not in raw.ch_names:
+                raise ValueError(f"{subject}: Status absent in clean FIF")
+            if raw.info["sfreq"] != SFREQ_HZ:
+                raise ValueError(f"{subject}: unexpected cleaned sampling rate {raw.info['sfreq']}")
+            zone_indices = validate_regions(raw)
+            events = extract_events(raw, cfg.STATUS_CHANNEL, cfg.STATUS_MASK)
+            subject_blocks, subject_windows = intervals_for_subject(subject, events, raw.n_times, raw.info["sfreq"])
+            validate_recording_boundaries(raw, subject_blocks)
+            subject_rows, psd_array[subject_index] = power_rows(raw, subject_windows, zone_indices)
+            rows.extend(subject_rows)
+            blocks.extend(subject_blocks)
+            windows_all.extend(subject_windows)
+            sources.append(dict(subject=subject, **origin, sfreq=raw.info["sfreq"], n_events=len(events)))
+        finally:
+            raw.close()
     epochs = pd.DataFrame(rows)
     subject_means = (epochs.groupby(["subject", "condition", "condition_code", "zone", "band"],
                                      as_index=False, sort=False)
                      .agg(mean_power_uv2=("power_uv2", "mean"), n_epochs=("power_uv2", "size"),
                           n_channels=("n_channels", "first")))
-    if (len(epochs), len(subject_means), len(blocks), len(windows_all)) != (8640, 720, 72, 864):
+    if (len(epochs), len(subject_means), len(blocks), len(windows_all)) != (8280, 690, 69, 828):
         raise ValueError("Unexpected output dimensions; no files were overwritten")
-    if not subject_means["n_epochs"].eq(12).all():
+    if epochs.duplicated(["subject", "condition_code", "epoch", "zone", "band"]).any():
+        raise ValueError("Duplicate epoch-zone-band keys; no files were overwritten")
+    if not subject_means["n_epochs"].eq(N_EPOCHS).all():
         raise ValueError("Subject-condition-zone-band with fewer than 12 epochs")
     provenance = dict(script="eeg_power/extract_theta_alpha_power.py",
                       input_root=str(DATA_DIR), output_root=str(OUTPUT_DIR),
                       cache_root=str(CACHE_DIR), subject_count=len(subjects),
                       excluded_eeg=sorted(EXCLUDED_EEG), manual_marker_positions={
                           f"{s}:{c}": position for (s, c), position in SINGLE_MARKER_POSITION.items()},
-                      versions={"python": sys.version, **package_versions},
-                      bands_hz=BANDS_HZ, method="Welch density, full 5 s Hamming window; "
+                      versions={"python": sys.version, "executable": sys.executable, **package_versions},
+                      script_sha256=sha256_file(Path(__file__)),
+                      bands_hz=BANDS_HZ, sfreq_hz=SFREQ_HZ, window_seconds=WINDOW_SECONDS,
+                      epochs_per_condition=N_EPOCHS, marker_tolerance_seconds=MARK_TOLERANCE_SECONDS,
+                      artifact_policy="All 12 epochs retained; no additional residual artifact rejection. "
+                                      "Invalid timing, recording discontinuities and nonfinite data stop extraction.",
+                      psd_archive={"file": "power_psd.npz", "array": "psd_uv2_hz", "shape": psd_array.shape,
+                                   "axes": ["subject", "condition", "epoch", "channel", "frequency"],
+                                   "units": "µV²/Hz", "frequency_range_hz": PSD_RANGE_HZ,
+                                   "frequency_spacing_hz": 1/WINDOW_SECONDS, "dtype": str(psd_array.dtype)},
+                      method="Welch density, one full 5 s Hamming window with DC removal and no overlap; "
                       "trapezoidal integration including band endpoints; mean channels in "
                       "zone, then mean 12 epochs; linear power in microvolt squared",
                       source_cache=sources, regions=REGIONS,
                       statistical_exclusions="Deferred pending behavioral outlier review; no tests here")
     replace_outputs(dict(power_epochs=epochs, power_subject_condition_zone=subject_means,
                          power_intervals=pd.DataFrame(blocks),
-                         power_windows=pd.DataFrame(windows_all)), provenance)
+                         power_windows=pd.DataFrame(windows_all)), psd_array, subjects, provenance)
     print(f"Complete: {len(subjects)} participants, {len(epochs)} epoch-zone-band values; "
           f"outputs in {OUTPUT_DIR}")
 
