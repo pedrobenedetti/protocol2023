@@ -23,56 +23,6 @@ select a BDF, EDF or FIF. For subject 30, start with
 `30_test_2023.bdf` and `30_test_2023_bis.bdf` if necessary. This script is
 read-only and does not merge files or assign missing condition times.
 
-`review_cleaning.py` is an interactive, read-only check of the historical
-cleaning decisions **before** power extraction. Copy it to
-`Scripts/eeg_power/review_cleaning.py` next to the extractor. Set `SUBJECT` at
-the top (start with `01_test_2023`; for 30 use
-`30_test_2023_merged_raw`). All paths derive from `BASE_DIR`. Run it on the
-local computer with a graphical Python backend:
-
-```powershell
-python D:\Doctorado\protocol2023\analisisFinal\Scripts\eeg_power\review_cleaning.py
-```
-
-The source is the participant's BDF, except the merged raw FIF for 30. In the
-first viewer, inspect the original recording with the historical bad channels
-marked. Their names are also printed in the terminal. Click channel labels if
-you would classify them differently, and close the viewer. The script prints
-added/removed channels and **stops** if the list changed: an ICA fitted after
-the old bad-channel choices cannot be assumed valid after changing them. MNE
-applies the interactive bad-channel choices to the in-memory Raw when the
-viewer closes. The source recording remains unchanged.
-
-When the channel list agrees, the script checks the original input, cleaning
-code/settings, package versions, and cached FIF/ICA hashes. It loads the
-existing `solution-ica.fif` and compares its saved exclusions with
-`config_sujetos.py`; disagreement stops the review. It reconstructs the
-pre-ICA signal **in memory**, without refitting or saving, so that the
-original ICA topographies and source time courses can be displayed. The
-terminal shows the historical component indices while those viewers are
-open. Click components if you would exclude a different set; closing the
-source viewer prints the difference. When they agree, the saved clean FIF
-opens for a final visual look. None of the interactive decisions are saved;
-send the reviewed differences before any re-cleaning or power extraction.
-
-| Review input | Shape / meaning |
-| --- | --- |
-| One original BDF/FIF | Continuous signal; nominally 128 EEG channels plus auxiliary channels and Status |
-| `SUBJECT_CONFIG[SUBJECT]` | Two lists: bad EEG channel names and excluded ICA indices |
-| `cache.json`, `solution-ica.fif`, `clean_raw.fif` | Matched cache fingerprint and hashes, fitted 15-component ICA, cleaned continuous signal |
-
-| Review output | Shape / meaning |
-| --- | --- |
-| Terminal comparison | Previous and visually revised channel and ICA exclusion lists for one participant |
-| Interactive windows | Original channels, 15 ICA scalp maps, ICA source time courses, saved cleaned signal |
-
-There are no new output files. The inspection stage requires Python 3.10+,
-MNE-Python, NumPy, SciPy, scikit-learn, pandas, matplotlib, cmocean,
-mne-connectivity, and the dependencies imported by `features.py`. Local
-versions are printed; the cache fingerprint requires the same versions of
-MNE, NumPy, SciPy, and scikit-learn as the historical run. Keep the prior
-cache and ICA files intact until the reviewed choices have been resolved.
-
 ## Inputs and outputs
 
 The first lines of the script set `BASE_DIR` to
