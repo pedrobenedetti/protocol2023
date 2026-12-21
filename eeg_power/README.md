@@ -1,4 +1,4 @@
-# EEG theta and alpha power: input and event audits
+# EEG theta and alpha power: input audit and definitive extraction
 
 `audit_eeg_inputs.py` is the first stage of the final band-power workflow. Copy the
 repository's existing `config_protocolo.py`, `config_sujetos.py`,
@@ -79,8 +79,62 @@ not an asserted version of the user's local environment.
 
 ## Next stage
 
-The band-power extractor will integrate linear-scale PSD within theta 4–8 Hz
-and alpha 8–12 Hz for each 5 s epoch, average channels per zone, then average
-epochs per participant and condition. No epoch will be treated as an independent
-participant. Behavioral exclusions will be chosen after reviewing the detected
-outlier list and will be applied to the statistical stage, not to this audit.
+`extract_theta_alpha_power.py` is the next step. Copy it to
+`Scripts/eeg_power/extract_theta_alpha_power.py` on the Windows PC; keep the
+repository's `features.py`, `config_protocolo.py`, `config_sujetos.py`,
+`config_regiones.py`, `segmentacion.py`, and `salidas.py` directly in `Scripts`.
+Edit only `BASE_DIR` in the first lines if the project is relocated. Run locally:
+
+```powershell
+python D:\Doctorado\protocol2023\analisisFinal\Scripts\eeg_power\extract_theta_alpha_power.py
+```
+
+The script reads original BDFs from the parent of the project root; subject 30
+uses `30_test_2023_merged_raw.fif`. It verifies the matching cached
+`clean_raw.fif`, `solution-ica.fif`, source hash, processing settings, software
+versions and cleaning function source code under the parent's `cache_pipeline`
+directory. It uses the saved cleaned signal and does not refit ICA or revisit
+manual channel classifications. A missing/mismatched cache stops the run with
+the affected participant and does not publish partial new tables. Do not edit
+the shared processing configuration merely to make a mismatched cache pass.
+
+The event extraction requires 12 full 5 s epochs for every condition. Standard
+blocks use the first and middle marks (separated by 30 ± the tolerance in
+`config_protocolo.py`); the next-screen marker is checked if present. For the
+eight manually classified missing-marker cases, the next-screen transition
+(50 after Resting, 70 after REY, 110 after AUT) sets the end of the 60 s block.
+An observed **first** mark must be 60 s before that transition; an observed
+**second** mark must be 30 s before it. The adjudicated pairs are 02/REY second,
+13/REY first, 29/REY second, 11/Resting first, 15/Resting first,
+24/Resting second, 22/AUT second, and 34/AUT first. Timing and unexpected
+transition checks stop on discrepancies. Subject 12 stays out of EEG; 20 and
+23 remain candidates. Behavioral outliers are not filtered at this stage.
+
+For each epoch, Welch estimates channel PSD density in V²/Hz with a full
+5 s Hamming window and no overlap. Trapezoidal integration includes both
+band edges for theta [4, 8] Hz and alpha [8, 12] Hz; the result is multiplied
+by 10¹² to obtain µV². Channel powers are averaged within each of the five
+predefined zones, then 12 epoch powers are averaged for each participant,
+condition, zone and band. These are absolute linear powers; the later
+periodic/aperiodic separation is a different analysis.
+
+| Output under `Resultados/EEG/PotenciaBandas` | Rows × meaning |
+| --- | --- |
+| `power_epochs.csv` | 8,640 × participant, condition, 5 s epoch, zone, band, power (µV²), boundaries, channel count |
+| `power_subject_condition_zone.csv` | 720 × participant, condition, zone, band, mean power (µV²), 12 epochs, channel count |
+| `power_intervals.csv` | 72 × 60 s block boundaries, observed marks, inferred first/second position |
+| `power_windows.csv` | 864 × 5 s window boundaries in sample coordinates |
+| `power_provenance.json` | Methods, input and cache hashes, five zone channel lists, local interpreter and package versions |
+
+All five files overwrite their previous names on a successful rerun. No
+figures or statistical tests are produced; the unit for the next analysis is
+one participant's condition-zone mean. The inferential exclusion list will be
+settled after review of the behavioral outliers and visual EEG quality.
+
+Extraction dependencies: Python 3.10+, MNE-Python, NumPy, SciPy, pandas,
+scikit-learn, mne-connectivity, matplotlib, and the modules imported by the
+repository's `features.py`. The script records the installed Python, MNE,
+NumPy, SciPy, scikit-learn and pandas versions in `power_provenance.json`.
+Use the original processing environment for cache fingerprint compatibility;
+the repository does not claim a universal pinned environment for historical
+caches.
