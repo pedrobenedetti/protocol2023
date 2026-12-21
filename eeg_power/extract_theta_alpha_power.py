@@ -113,9 +113,10 @@ def intervals_for_subject(subject, events, n_times, sfreq):
     marker 50/70/110. For a lone first marker it occurs ~60 s before the screen;
     for a lone second marker ~30 s before it. End is the actual screen sample,
     and start is exactly 60 s earlier. In the usual two-marker case the first
-    marker is the start and the second must be ~30 s after it. If a validated
-    screen is slightly earlier than the nominal end, anchor the full block
-    to that screen to avoid sampling the following task.
+    marker is the start and the second must be ~30 s after it. A later screen
+    does not change that 60 s interval. If a screen is slightly earlier than
+    the nominal end, anchor the full block to it within the timing tolerance
+    to avoid sampling the following task.
     """
     step = int(round(WINDOW_SECONDS * sfreq))
     length = N_EPOCHS * step
@@ -141,25 +142,41 @@ def intervals_for_subject(subject, events, n_times, sfreq):
             if not following:
                 raise ValueError(f"{subject} {rule['name']}: screen marker {screen_code} missing")
             screen = following[0]
+            nominal_stop = markers[0]["sample"] + (length if position == "first" else half)
             stop = screen["sample"]
             start = stop - length
             expected = start if position == "first" else start + half
             if abs(markers[0]["sample"] - expected) > tolerance:
                 raise ValueError(f"{subject} {rule['name']}: {position} mark differs from "
-                                 f"screen-derived position by {(markers[0]['sample'] - expected)/sfreq:.3f} s")
+                                 f"screen-derived position by {(markers[0]['sample'] - expected)/sfreq:.3f} s; "
+                                 f"mark={markers[0]['sample']/sfreq:.3f} s, "
+                                 f"screen {screen_code}={screen['sample']/sfreq:.3f} s, "
+                                 f"observed gap={(screen['sample']-markers[0]['sample'])/sfreq:.3f} s")
             method = "single_mark_screen"
         else:
             if (subject, condition) in SINGLE_MARKER_POSITION:
                 raise ValueError(f"{subject} {rule['name']}: manual single-marker rule but two marks found")
             start = markers[0]["sample"]
             stop = start + length
+            nominal_stop = stop
             if abs(markers[1]["sample"] - (start + half)) > tolerance:
-                raise ValueError(f"{subject} {rule['name']}: second mark outside 30 s tolerance")
+                raise ValueError(f"{subject} {rule['name']}: second mark outside 30 s tolerance; "
+                                 f"first={start/sfreq:.3f} s, second={markers[1]['sample']/sfreq:.3f} s, "
+                                 f"gap={(markers[1]['sample']-start)/sfreq:.3f} s")
             following = [e for e in events if e["code"] == screen_code
                          and e["sample"] > markers[1]["sample"]]
             screen = following[0] if following else None
-            if screen is not None and abs(screen["sample"] - stop) > tolerance:
-                raise ValueError(f"{subject} {rule['name']}: next screen outside 60 s tolerance")
+            # Two observed marks locate the block. The next screen can be
+            # delayed (e.g., by an intervening wait); only an early transition
+            # can cut into the intended EEG condition. Keep a strict guard
+            # against a screen substantially earlier than the nominal end.
+            if screen is not None and screen["sample"] < stop - tolerance:
+                raise ValueError(f"{subject} {rule['name']}: screen {screen_code} occurs before "
+                                 f"the 60 s block ends; first={start/sfreq:.3f} s, "
+                                 f"second={markers[1]['sample']/sfreq:.3f} s, "
+                                 f"next screen={screen['sample']/sfreq:.3f} s, "
+                                 f"nominal end={stop/sfreq:.3f} s, "
+                                 f"screen delay={(screen['sample']-stop)/sfreq:.3f} s")
             position = "both"
             method = "two_marks"
             if screen is not None and screen["sample"] < stop:
@@ -183,6 +200,7 @@ def intervals_for_subject(subject, events, n_times, sfreq):
                            start_s=start / sfreq, stop_s=stop / sfreq,
                            observed_marker_samples=[e["sample"] for e in markers],
                            screen_sample=screen["sample"] if screen else None,
+                           screen_delay_s=(screen["sample"] - nominal_stop) / sfreq if screen else None,
                            position=position, method=method))
         for index in range(N_EPOCHS):
             windows.append(dict(subject=subject, condition=rule["name"],
