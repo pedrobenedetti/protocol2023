@@ -18,7 +18,7 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 
 - Agreed rule: apply Tukey fences separately by experimental group and outcome, `[Q1 - 1.5 × IQR, Q3 + 1.5 × IQR]`.
 - Earlier screening of the unrounded REY score flagged IDs 02 and 15. The final script recalculates the fences using the rounded input and records the resulting exclusions locally; historical counts must not be assumed to carry over.
-- Determine REY, AUTo, and AUTs outliers independently on the complete cohort within each experimental group. Exclude REY outliers from REY analyses; for AUTo and AUTs, exclude the union of REY outliers and that variant's own outliers. Behavioral outlier exclusions also apply to the final EEG band-power analysis, but the common exclusion list for its three-condition repeated-measures design remains to be selected after reviewing the detected outliers. Do not silently filter participants at the extraction stage.
+- Determine REY, AUTo, and AUTs outliers independently on the complete cohort within each experimental group. Exclude REY outliers from REY analyses; for AUTo and AUTs, exclude the union of REY outliers and that variant's own outliers. For the memory-focused EEG band-power analysis, exclude the confirmed REY outliers 02 and 15 in addition to EEG exclusions 12 and 23. Retain the AUT-only outliers 01 and 11. The same cohort is used in all three conditions and both bands. Do not silently filter participants at the extraction stage.
 - The IQR rule was selected after examining the dataset. The inherited REY exclusion for AUT was added on 2026-12-16 after reviewing the first behavioral run. This chronology and any sensitivity to the change must be reported in the thesis and manuscript.
 
 ## Behavioral comparison tests
@@ -51,7 +51,13 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 ## Open checks
 
 - Run the final band-power extractor locally; verify cache provenance, marker recovery, and that all 23 participants contribute three consecutive 60 s conditions. Subject 30 uses `30_test_2023_merged_raw.fif`; the extractor checks Status and recording boundaries.
-- Decide the common behavioral-outlier exclusion list for EEG models after reviewing the local outlier report.
-- Inspect the new local absolute-power and PSD outputs before statistical analysis; historical feature estimates are not reused for this calculation.
+- Run the absolute-power statistical analysis locally for the agreed 21-participant cohort; review normality diagnostics and consider log10 if needed.
+- Review absolute-power statistical outputs before interpreting effects; historical feature estimates are not reused for this calculation.
 - Fix primary hypotheses, multiplicity correction for later EEG/model analyses, and sensitivity analyses before interpreting final models.
 - Fit preprocessing, PCA, and elastic net hyperparameters within participant-level cross-validation folds for predictive analyses.
+
+## Absolute-power statistical analysis
+
+- Within each group and band, condition × zone repeated-measures ANOVA with Greenhouse–Geisser sphericity correction; evaluate Shapiro–Wilk diagnostics on effect-specific contrasts and flag provisional omnibus results when indicated. The script defaults to linear participant-level power; log10 is selectable.
+- Three planned paired condition contrasts per zone, group and band, with paired t-tests or Wilcoxon signed-rank according to normality of the paired differences. Two-sided raw pairwise p values; no multiplicity correction. The analysis does not directly test between-group interactions.
+- See [eeg_power/README.md](../eeg_power/README.md) for execution, model details and output definitions.
