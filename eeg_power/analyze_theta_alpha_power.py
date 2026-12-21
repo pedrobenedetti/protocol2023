@@ -7,8 +7,8 @@ local CSV tables and PNG figures. No EEG preprocessing is repeated.
 
 Input: 690 extracted rows (23 participants x 3 conditions x 5 zones x 2 bands)
 and the 25-row behavioral workbook. Final analysis uses 630 rows (21 subjects).
-Output: 4 ANOVAs (12 effects), 60 planned comparisons, diagnostic/descriptive
-tables and 4 PNGs. See eeg_power/README.md for methods and dimensions.
+Output: 4 ANOVAs (12 effects), 60 regional and 12 marginal planned comparisons,
+diagnostic/descriptive tables and 8 PNGs. See eeg_power/README.md for details.
 
 Python >= 3.10; NumPy, pandas, SciPy, openpyxl, Matplotlib, seaborn, cmocean.
 The actual local versions and input hashes are recorded at runtime.
@@ -42,6 +42,7 @@ GROUPS = {"Novedad": ("Novelty", 0.27, 13), "Habituación": ("Habituation", 0.92
 CONDITIONS = ("Resting", "REY", "AUT")
 CONDITION_CODES = dict(zip(CONDITIONS, (40, 60, 100)))
 ZONES = {"frontal": 21, "central": 43, "temporal_L": 18, "temporal_R": 18, "occipital": 28}
+MARGINAL_ZONE = "all_zones_mean"
 ZONE_LABELS = {"frontal": "Frontal", "central": "Central", "temporal_L": "Left temporal",
                "temporal_R": "Right temporal", "occipital": "Occipital"}
 BANDS = ("theta", "alpha")
@@ -205,8 +206,11 @@ def repeated_measures_anova(cube: np.ndarray, group: str, band: str) -> tuple[li
     return rows, diagnostics
 
 
-def paired_comparisons(cube: np.ndarray, group: str, band: str) -> tuple[list[dict], list[dict]]:
-    """Input N x 3 x 5; return 15 two-sided planned paired tests and 15 descriptive rows.
+def paired_comparisons(cube: np.ndarray, group: str, band: str,
+                       zones: tuple[str, ...] = tuple(ZONES)) -> tuple[list[dict], list[dict]]:
+    """Input N x 3 x K and K zone labels (K=5 regional or K=1 marginal).
+
+    Return 3K two-sided planned paired tests and 3K descriptive rows.
 
     Shapiro-Wilk is applied to within-subject differences, not pooled observations.
     If normality is rejected or cannot be assessed, use Wilcoxon signed-rank.
@@ -216,7 +220,7 @@ def paired_comparisons(cube: np.ndarray, group: str, band: str) -> tuple[list[di
     """
     n = len(cube)
     pairs, descriptions = [], []
-    for j, zone in enumerate(ZONES):
+    for j, zone in enumerate(zones):
         for i, condition in enumerate(CONDITIONS):
             values = cube[:, i, j]
             descriptions.append({"group": group, "band": band, "zone": zone,
@@ -244,9 +248,12 @@ def paired_comparisons(cube: np.ndarray, group: str, band: str) -> tuple[list[di
 
 
 def plot_band_group(data: pd.DataFrame, contrasts: pd.DataFrame, descriptives: pd.DataFrame,
-                    group: str, band: str, limits: tuple[float, float], path: Path) -> None:
-    """Save one 5-panel PNG (N x 3 values per zone) for a group and band.
+                    group: str, band: str, limits: tuple[float, float], path: Path,
+                    marginal: bool = False) -> None:
+    """Save one 5-panel regional or one single-panel marginal PNG per group/band.
 
+    Input: N x 3 x K long-format values, 3K tests and 3K descriptive rows,
+    with K=5 (regional) or K=1 (equal-weight regional marginal means).
     Limits contain the data and SEM bounds common to both groups for this band.
     Bars and black swarm points reproduce the behavioral figure style.
     """
@@ -256,20 +263,28 @@ def plot_band_group(data: pd.DataFrame, contrasts: pd.DataFrame, descriptives: p
 
     label, position, n = GROUPS[group]
     sns.set_theme(style="white", context="talk", font_scale=0.88)
-    fig, axes = plt.subplots(2, 3, figsize=(14, 9.3), sharey=True)
+    if marginal:
+        fig, ax = plt.subplots(figsize=(6.8, 6.2))
+        panels = [ax]
+        zones = (MARGINAL_ZONE,)
+    else:
+        fig, axes = plt.subplots(2, 3, figsize=(14, 9.3), sharey=True)
+        panels = list(axes.flat)
+        zones = tuple(ZONES)
     bottom, top = limits
     span = max(top - bottom, 1e-6)
     lower = bottom - 0.04 * span if bottom < 0 else 0.0
     ylabel = f"{band.capitalize()} power (µV²)" if POWER_SCALE == "linear" else f"log10({band} power / 1 µV²)"
     fig.suptitle(f"{band.capitalize()} power — {label} (n={n})", fontsize=20, weight="semibold")
-    for ax, zone in zip(axes.flat, ZONES):
+    for ax, zone in zip(panels, zones):
         values = data.loc[data["zone"] == zone]
         ds = descriptives.loc[descriptives["zone"] == zone].set_index("condition").loc[list(CONDITIONS)]
         ax.bar(range(3), ds["mean"], yerr=ds["sem"], width=0.62, capsize=5,
                color=cmocean.cm.curl(position), alpha=0.85, edgecolor="none",
                ecolor="#303030", error_kw={"elinewidth": 1.6, "capthick": 1.6}, zorder=1)
         ax.set(xlim=(-0.5, 2.5), ylim=(lower, top + 0.63 * span),
-               title=ZONE_LABELS[zone], xlabel="", ylabel="")
+               title="Mean across five zones" if marginal else ZONE_LABELS[zone],
+               xlabel="", ylabel="")
         ax.set_xticks(range(3), CONDITIONS, fontsize=12)
         ax.tick_params(axis="y", labelsize=11)
         ax.grid(axis="y", alpha=0.13, zorder=0)
@@ -293,13 +308,20 @@ def plot_band_group(data: pd.DataFrame, contrasts: pd.DataFrame, descriptives: p
                       ax=ax, zorder=3, warn_thresh=0)
         ax.set(xlabel="", ylabel="")
         ax.set_xticks(range(3), CONDITIONS, fontsize=12)
-    axes[1, 2].axis("off")
-    axes[1, 2].text(0.08, 0.65, "Mean ± SEM\nBlack dots: individual participants\n"
-                   "t: paired t-test\nW: Wilcoxon signed-rank\nTwo-sided, raw pairwise p values",
-                   transform=axes[1, 2].transAxes, fontsize=12, va="top", linespacing=1.5)
-    axes[0, 0].set_ylabel(ylabel, fontsize=14)
-    axes[1, 0].set_ylabel(ylabel, fontsize=14)
-    fig.tight_layout(rect=(0, 0, 1, 0.94), h_pad=2.0)
+    if marginal:
+        ax.set_ylabel(ylabel, fontsize=14)
+        fig.text(0.5, 0.02, "Mean ± SEM; dots: individual participants\n"
+                 "t: paired t-test; W: Wilcoxon signed-rank; raw p values",
+                 ha="center", va="bottom", fontsize=9)
+        fig.tight_layout(rect=(0, 0.085, 1, 0.91))
+    else:
+        axes[1, 2].axis("off")
+        axes[1, 2].text(0.08, 0.65, "Mean ± SEM\nBlack dots: individual participants\n"
+                       "t: paired t-test\nW: Wilcoxon signed-rank\nTwo-sided, raw pairwise p values",
+                       transform=axes[1, 2].transAxes, fontsize=12, va="top", linespacing=1.5)
+        axes[0, 0].set_ylabel(ylabel, fontsize=14)
+        axes[1, 0].set_ylabel(ylabel, fontsize=14)
+        fig.tight_layout(rect=(0, 0, 1, 0.94), h_pad=2.0)
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
 
@@ -308,26 +330,42 @@ def main() -> None:
     """Read the local inputs, run both bands/group models, and replace local outputs."""
     data, exclusions = load_data(POWER_FILE, BEHAVIOR_FILE)
     anova, diagnostics, comparisons, descriptives = [], [], [], []
+    marginal_comparisons, marginal_descriptives = [], []
+    # Equal-weight average of the five regions, on the selected analysis scale.
+    # This yields one value per participant, condition and band (21 x 3 x 2).
+    marginal_data = (data.groupby(["participant", "group", "band", "condition"],
+                                  as_index=False)["power"].mean())
+    marginal_data["zone"] = MARGINAL_ZONE
     for group in GROUPS:
         for band in BANDS:
             subset = data.loc[(data["group"] == group) & (data["band"] == band)]
             cube = subject_cube(subset)
             a, d = repeated_measures_anova(cube, group, band)
             p, ds = paired_comparisons(cube, group, band)
+            # The marginal condition contrasts use the same equal-weight means
+            # as the condition main effect. The SEM is across participants.
+            mp, mds = paired_comparisons(cube.mean(axis=2, keepdims=True), group, band,
+                                         (MARGINAL_ZONE,))
             anova.extend(a)
             diagnostics.extend(d)
             comparisons.extend(p)
             descriptives.extend(ds)
+            marginal_comparisons.extend(mp)
+            marginal_descriptives.extend(mds)
 
     anova = pd.DataFrame(anova)
     diagnostics = pd.DataFrame(diagnostics)
     comparisons = pd.DataFrame(comparisons)
     descriptives = pd.DataFrame(descriptives)
+    marginal_comparisons = pd.DataFrame(marginal_comparisons)
+    marginal_descriptives = pd.DataFrame(marginal_descriptives)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     # A single scale setting is stored in every statistical table.
     for filename, frame in (("anova.csv", anova), ("assumptions.csv", diagnostics),
-                            ("comparisons.csv", comparisons), ("descriptives.csv", descriptives)):
+                            ("comparisons.csv", comparisons), ("descriptives.csv", descriptives),
+                            ("comparisons_marginal.csv", marginal_comparisons),
+                            ("descriptives_marginal.csv", marginal_descriptives)):
         frame.insert(0, "scale", POWER_SCALE)
         frame.to_csv(OUTPUT_DIR / filename, index=False, encoding="utf-8-sig")
     exclusions.to_csv(OUTPUT_DIR / "exclusions.csv", index=False, encoding="utf-8-sig")
@@ -338,11 +376,21 @@ def main() -> None:
         # Identical limits across both groups and all five zones for a given band.
         limits = (min(0., band_data["power"].min(), (band_ds["mean"] - band_ds["sem"]).min()),
                   max(0., band_data["power"].max(), (band_ds["mean"] + band_ds["sem"]).max()))
+        marg_data = marginal_data.loc[marginal_data["band"] == band]
+        marg_ds = marginal_descriptives.loc[marginal_descriptives["band"] == band]
+        # Common marginal y limits for the two groups, separate from regional plots.
+        marginal_limits = (min(0., marg_data["power"].min(), (marg_ds["mean"] - marg_ds["sem"]).min()),
+                           max(0., marg_data["power"].max(), (marg_ds["mean"] + marg_ds["sem"]).max()))
         for group, (label, _, _) in GROUPS.items():
             plot_band_group(band_data.loc[band_data["group"] == group],
                             comparisons.loc[(comparisons["band"] == band) & (comparisons["group"] == group)],
                             band_ds.loc[band_ds["group"] == group], group, band, limits,
                             FIGURES_DIR / f"{band}_{label.lower()}.png")
+            plot_band_group(marg_data.loc[marg_data["group"] == group],
+                            marginal_comparisons.loc[(marginal_comparisons["band"] == band) &
+                                                     (marginal_comparisons["group"] == group)],
+                            marg_ds.loc[marg_ds["group"] == group], group, band, marginal_limits,
+                            FIGURES_DIR / f"{band}_{label.lower()}_marginal.png", marginal=True)
 
     provenance = {
         "scale": POWER_SCALE, "alpha_normality": ALPHA, "python": platform.python_version(),
@@ -355,6 +403,7 @@ def main() -> None:
         "anova_sphericity": "Greenhouse-Geisser for all effects; no multiplicity correction",
         "normality": "Shapiro-Wilk on Helmert scores; flag provisional omnibus results",
         "pairwise": "planned paired t-test or Wilcoxon signed-rank; raw two-sided p",
+        "marginal_pairwise": "12 planned comparisons of equal-weight five-zone means on selected scale",
     }
     (OUTPUT_DIR / "environment.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
 
