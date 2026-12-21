@@ -60,4 +60,5 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 
 - Within each group and band, condition × zone repeated-measures ANOVA with Greenhouse–Geisser sphericity correction; evaluate Shapiro–Wilk diagnostics on effect-specific contrasts and flag provisional omnibus results when indicated. The script defaults to linear participant-level power; log10 is selectable.
 - Three planned paired condition contrasts per zone, group and band, with paired t-tests or Wilcoxon signed-rank according to normality of the paired differences. Two-sided raw pairwise p values; no multiplicity correction. The analysis does not directly test between-group interactions.
+- Add the three marginal paired condition comparisons per group and band (12 tests), averaging the five zones equally for each participant on the selected analysis scale. Use the same paired test-selection rule and raw p values. Keep marginal and regional outputs separate.
 - See [eeg_power/README.md](../eeg_power/README.md) for execution, model details and output definitions.
