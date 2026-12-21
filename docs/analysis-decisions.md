@@ -32,20 +32,26 @@ Initial decision log for Protocol 2023. Participant codes are study-specific pse
 
 - EEG quality is assessed visually by participant and condition.
 - ID 12 is excluded from EEG analyses because of a documented technical issue but retained in behavioral analyses.
-- IDs 20 and 23 remain provisionally included in EEG analyses pending signal review.
+- On 2026-12-21, after a targeted visual review of the historical cleaning choices, ID 23 was excluded for poor EEG signal quality. ID 20 remains included. The existing cached cleaned recordings and their historical interpolation/ICA choices were accepted for reuse. The EEG extraction cohort is 23 participants before behavioral outlier exclusions.
+- No additional residual-artifact rejection of epochs will be performed. Each condition contributes twelve 5 s epochs; invalid input timing, recording discontinuities or nonfinite samples stop extraction for review.
 - EEG and behavior sample sizes will be established from the final local exclusions for each outcome.
 
-## Planned review of missing EEG markers
+## Final recovery of missing EEG markers
 
-- This rule is provisional and has not been applied to any recording. Review each subject and condition separately against the marker for the next screen, which indicates the task ended. Verify that the marker is truly the following screen transition, rather than an unrelated event.
-- If that transition occurs approximately 60 s after the condition's only observed marker at time t, interpret the observed marker as the first (start) marker and take the half-open interval [t, t + 60 s).
-- If the transition occurs approximately 30 s after the only observed marker at time t, interpret it as the second (midpoint) marker and take [t - 30 s, t + 30 s).
-- Divide each validated 60 s interval into twelve consecutive 5 s windows. Document the observed times, interpretation and interval for every reviewed subject-condition; check recording bounds and absence of overlap with other conditions. Do not infer timing or include a condition when its screen transition cannot be established. The numerical tolerance for "approximately" remains to be set before applying the rule.
+- The eight single-marker cases were manually classified against the next-screen event (02/REY second; 13/REY first; 29/REY second; 11/Resting first; 15/Resting first; 24/Resting second; 22/AUT second; 34/AUT first). The final extractor implements these classifications; their recovered intervals will be validated during local execution.
+- If the next-screen transition occurs approximately 60 s after the only observed condition marker, the observed marker is the first (start) marker. If it occurs approximately 30 s later, the observed marker is the second (midpoint) marker. Anchor the reconstructed 60 s block to the actual next-screen sample, exclusive, and validate the observed marker against the inferred start or midpoint.
+- Divide each validated 60 s interval into twelve consecutive 5 s windows. Document the observed times, interpretation and interval for every reviewed subject-condition; check recording bounds and absence of overlap with other conditions. Do not infer timing or include a condition when its screen transition cannot be established. Use `MARK_TOLERANCE_SECONDS` from `config_protocolo.py` (0.1 s in the repository). For ordinary two-marker intervals, validate the midpoint; a next-screen event slightly earlier than the nominal end anchors the block to that transition and is recorded. Local extraction will check the timing.
+
+## Absolute theta and alpha power
+
+- Agreed on 2026-12-21: use the 23 reviewed cleaned recordings at 500 Hz, twelve nonoverlapping 5 s epochs per condition, and one full Hamming-tapered PSD segment per epoch (MNE Welch interface). Frequency spacing is 0.2 Hz.
+- Retain the linear PSD from 1–30 Hz inclusive in a `23 × 3 × 12 × 128 × 146` array, in µV²/Hz. Integrate theta 4–8 Hz and alpha 8–12 Hz by the trapezoidal rule for each channel. Average channel powers equally within zones and then average the 12 epochs, all in linear units (µV²). The participant-condition-zone-band mean is the statistical unit; choose any log transform at the statistical stage.
+- Retain the PSD archive for subsequent periodic/aperiodic analysis. The extractor and its local outputs are documented in [eeg_power/README.md](../eeg_power/README.md). No participant extraction has been run in this repository.
 
 ## Open checks
 
-- Audit EEG file availability, event markers and channels; visually document signal quality by participant and condition. Subject 30's merged input is `30_test_2023_merged_raw.fif`; verify its Status channel and recording boundaries before spectral extraction.
+- Run the final band-power extractor locally; verify cache provenance, marker recovery, and that all 23 participants contribute three consecutive 60 s conditions. Subject 30 uses `30_test_2023_merged_raw.fif`; the extractor checks Status and recording boundaries.
 - Decide the common behavioral-outlier exclusion list for EEG models after reviewing the local outlier report.
-- Audit feature extraction and regional aggregation before reusing historical results.
+- Inspect the new local absolute-power and PSD outputs before statistical analysis; historical feature estimates are not reused for this calculation.
 - Fix primary hypotheses, multiplicity correction for later EEG/model analyses, and sensitivity analyses before interpreting final models.
 - Fit preprocessing, PCA, and elastic net hyperparameters within participant-level cross-validation folds for predictive analyses.
