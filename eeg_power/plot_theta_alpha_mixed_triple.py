@@ -226,35 +226,38 @@ def ylabel(band: str, scale: str) -> str:
 
 def bar_panel(ax, vals: pd.DataFrame, desc: pd.DataFrame, slots: list[dict],
               colors: list[tuple], low: float, high: float, brackets: list[tuple], xlabels: list[str],
-              xticks: list[float] | None = None) -> None:
+              xticks: list[float] | None = None, positions: list[float] | None = None) -> None:
     """Draw N observed participant values in K bars, and selected model brackets.
 
     slots are disjoint selections from one marginal data table. Brackets are
-    (x-left, x-right, raw p, vertical index); y values never receive jitter.
+    (slot-left, slot-right, raw p, vertical index); y values never receive jitter.
+    Optional positions specify true numeric bar centers, allowing tighter pairs.
     """
+    positions = list(range(len(slots))) if positions is None else positions
     ds, points = [], []
     for i, setting in enumerate(slots):
         row = select(desc, setting)
         if len(row) != 1:
             raise ValueError(f"Expected one descriptive row: {setting}")
-        ds.append(row.iloc[0]); points.append(select(vals, setting).assign(slot=str(i)))
+        ds.append(row.iloc[0]); points.append(select(vals, setting).assign(slot=positions[i]))
     d = pd.DataFrame(ds)
     pts = pd.concat(points, ignore_index=True)
     span = max(high - low, 1e-8)
     roof = high + span * (.26 if not brackets else .22 + .15 * max(b[3] for b in brackets))
-    ax.bar(range(len(slots)), d["mean"], yerr=d["sem"], color=colors, width=.70,
+    ax.bar(positions, d["mean"], yerr=d["sem"], color=colors, width=.70,
            edgecolor="none", capsize=3, ecolor="#303030", error_kw={"elinewidth":1.1}, zorder=1)
-    ax.set(xlim=(-.5, len(slots)-.5), ylim=(low-.05*span if low < 0 else 0, roof))
+    ax.set(xlim=(positions[0]-.55, positions[-1]+.55), ylim=(low-.05*span if low < 0 else 0, roof))
     ax.grid(axis="y", alpha=.13, zorder=0)
     for a, b, p, i in brackets:
+        a, b = positions[a], positions[b]
         y, h = high + span*(.06+.15*i), span*.025
         ax.plot([a,a,b,b],[y,y+h,y+h,y], color="#242424", lw=1.1)
         ax.text((a+b)/2,y+h+span*.009,p_label(p),ha="center",va="bottom",fontsize=9)
     with warnings.catch_warnings():
         warnings.filterwarnings("error", message=".*points cannot be placed.*")
-        sns.swarmplot(data=pts,x="slot",y="power",order=[str(i) for i in range(len(slots))],
+        sns.swarmplot(data=pts,x="slot",y="power",native_scale=True,
                       color="black",edgecolor="white",linewidth=.45,size=3.8,ax=ax,zorder=3,warn_thresh=0)
-    ax.set_xticks(xticks if xticks is not None else range(len(slots)), xlabels, fontsize=9)
+    ax.set_xticks(xticks if xticks is not None else positions, xlabels, fontsize=9)
     ax.set_xlabel(""); sns.despine(ax=ax)
 
 
@@ -286,12 +289,13 @@ def plot_simple(t: dict, band: str, scope: str, target: str, scale: str, path: P
             slots = [dict(setting, **{inner:level,"group":g}) for level in LEVELS[inner] for g in GROUPS]
             colors = [color(s["group"],inner,s[inner]) for s in slots]
             brackets = [(2*i,2*i+1,float(select(local_tests,{inner:level}).p_raw.iloc[0]),0) for i,level in enumerate(LEVELS[inner])]
-            ticks = [2*i+.5 for i in range(len(LEVELS[inner]))]
+            positions = [2.25*i + offset for i in range(len(LEVELS[inner])) for offset in (0., .82)]
+            ticks = [2.25*i+.41 for i in range(len(LEVELS[inner]))]
             labs = [label(inner,level) for level in LEVELS[inner]]
         else:
             slots = [dict(setting,**{target:val}) for val in LEVELS[target]]
             colors = [color(s.get("group","All"), target, s[target]) for s in slots]
-            labs = [label(target, val) for val in LEVELS[target]]; ticks = None
+            labs = [label(target, val) for val in LEVELS[target]]; ticks = None; positions = None
             brackets = []
             if target != "zone":
                 pairs = list(combinations(range(len(LEVELS[target])),2))
@@ -300,7 +304,7 @@ def plot_simple(t: dict, band: str, scope: str, target: str, scale: str, path: P
                     p = select(local_tests,{"level_A":LEVELS[target][a],"level_B":LEVELS[target][b]}).p_raw.iloc[0]
                     brackets.append((a,b,float(p),i))
         ax.set_title(" | ".join(label(f,v) for f,v in setting.items()) or "Marginal means",fontsize=11)
-        bar_panel(ax,v,d,slots,colors,low,high,brackets,labs,ticks)
+        bar_panel(ax,v,d,slots,colors,low,high,brackets,labs,ticks,positions)
         ax.set_ylabel(ylabel(band,scale),fontsize=10)
     for ax in list(axes.flat)[len(settings):]: ax.set_axis_off()
     note = "Observed mean ± SEM; black dots: individual participants. Raw p from primary REML EMM contrasts."
