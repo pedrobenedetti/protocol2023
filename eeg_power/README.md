@@ -499,3 +499,23 @@ the primary model p values. Set the scale and sensitivity switch in R only.
 Outputs are local in `Resultados/EEG/PotenciaBandas/Estadistica_Mixto_Grupos`.
 See [MIXED_GROUPS.md](MIXED_GROUPS.md) for details, dependencies, input/output
 dimensions, verification and execution.
+
+## 11. Full group × condition × zone mixed models
+
+Run `analyze_theta_alpha_mixed_triple.R` followed by
+`plot_theta_alpha_mixed_triple.py` on the same extracted powers and cohort.
+The full fixed structure includes all main effects, all pairwise interactions
+and the triple interaction. The primary covariance model uses nested
+participant and participant-condition random intercepts with zone-specific
+residual variances; sensitivity uses only the participant intercept. Five
+nested fixed structures are compared by ML (AIC, BIC, likelihood-ratio tests,
+and descriptive variance-explained measures); full-model REML estimates
+provide the seven omnibus tests, all marginal means and simple pairwise
+comparisons, and two- and three-factor interaction contrasts. All p values
+are unadjusted. Python plots the primary comparisons with the approved
+group-specific curl gradients, plus fit quality and diagnostics for both
+variants. Set the power scale in R only. Results remain local under
+`Resultados/EEG/PotenciaBandas/Estadistica_Mixto_Triple`.
+See [MIXED_TRIPLE.md](MIXED_TRIPLE.md) for execution, full statistical
+specification, diagnostic criteria, output and function dimensions,
+dependencies, and verification.
