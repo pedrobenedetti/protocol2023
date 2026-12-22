@@ -519,3 +519,20 @@ variants. Set the power scale in R only. Results remain local under
 See [MIXED_TRIPLE.md](MIXED_TRIPLE.md) for execution, full statistical
 specification, diagnostic criteria, output and function dimensions,
 dependencies, and verification.
+
+## 12. Selected joint additive theta and alpha mixed models (M1)
+
+After comparing fixed-effect structures in the full factorial workflow, run
+`analyze_theta_alpha_mixed_joint_additive.R` and then
+`plot_theta_alpha_mixed_joint_additive.py` for detailed inference of the
+joint additive model `power ~ group + condition + zone`. Both bands use the
+same cohort, zone-specific residual variances, primary nested
+participant/participant-condition random intercepts, and participant-only
+sensitivity variant. ML fits provide likelihood, AIC/BIC and R² for comparison;
+REML fits provide three main effects, 14 raw pairwise contrasts, EMMs and
+diagnostics per band and variant. Group-by-condition/zone profiles are
+descriptive; paired bars are closer within each category than across
+categories. Results are local in
+`Resultados/EEG/PotenciaBandas/Estadistica_Mixto_Aditivo_Conjunto`.
+See [MIXED_JOINT_ADDITIVE.md](MIXED_JOINT_ADDITIVE.md) for details, execution,
+output/function dimensions, dependencies and verification.
