@@ -469,3 +469,17 @@ All four comparison scopes agreed with direct SciPy tests; main-effect
 marginal means/SEMs, CSV dimensions and eight PNGs were checked. The
 verification environment used a temporary substitute colormap because
 cmocean was not installed. The real analysis must run locally.
+
+## 9. Additive theta and alpha linear mixed models
+
+As an alternative statistical model on the same extracted power data and
+cohort, run `analyze_theta_alpha_mixed_additive.R` first, followed by
+`plot_theta_alpha_mixed_additive.py`. The R script uses `nlme` for additive
+condition and zone fixed effects, a participant random intercept, and
+zone-specific residual variances (`varIdent`), separately for each group and
+band. ML likelihood-ratio tests and unadjusted `emmeans` contrasts are exported
+locally; Python consumes the exports to maintain the current figure style.
+Set the scale (`log10` by default or `linear`) in the R script. Both scripts
+use the project root and write to `Resultados/EEG/PotenciaBandas/Estadistica_Mixto_Aditivo`.
+See [MIXED_ADDITIVE.md](MIXED_ADDITIVE.md) for the model, methods, output
+schema, diagnostic criteria, dependencies, verification and execution steps.
