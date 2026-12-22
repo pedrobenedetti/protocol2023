@@ -483,3 +483,19 @@ Set the scale (`log10` by default or `linear`) in the R script. Both scripts
 use the project root and write to `Resultados/EEG/PotenciaBandas/Estadistica_Mixto_Aditivo`.
 See [MIXED_ADDITIVE.md](MIXED_ADDITIVE.md) for the model, methods, output
 schema, diagnostic criteria, dependencies, verification and execution steps.
+
+## 10. Between-group theta and alpha mixed models
+
+Run `analyze_theta_alpha_mixed_groups.R` followed by
+`plot_theta_alpha_mixed_groups.py`. This stage uses the same extracted
+participant means and 21 participants. Fit one model per band with group,
+condition, their interaction, an additive zone effect, a participant random
+intercept and zone-specific residual variance. A sensitivity variant adds a
+nested participant-condition random intercept. R exports equal-weight marginal
+effects (joint Wald F), planned unadjusted contrasts of groups by condition
+and contrasts of changes between conditions, diagnostics and model provenance.
+Python plots observed means ± SEM and individual participant points with
+the primary model p values. Set the scale and sensitivity switch in R only.
+Outputs are local in `Resultados/EEG/PotenciaBandas/Estadistica_Mixto_Grupos`.
+See [MIXED_GROUPS.md](MIXED_GROUPS.md) for details, dependencies, input/output
+dimensions, verification and execution.
