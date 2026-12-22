@@ -182,7 +182,9 @@ exported. Do not interpret a diagnostic p ≥ .05 as proof of normality.
 
 For each band, 12 sets of simple comparisons are plotted as observed
 participant means ± SEM, with black horizontally displaced swarm points
-(no vertical jitter). Group pairs appear side by side. For each of the four
+(no vertical jitter). Group pairs appear side by side, with center distance .82 within a pair and
+1.43 between adjacent pairs (bar width .70). Numeric swarm positions
+keep the dots aligned to their own bars (seaborn 0.13 or newer). For each of the four
 zone-comparison scopes, the accompanying matrix PNG displays every raw zone
 pair p value. Four forest plots show model-based interaction contrasts with
 unadjusted 95% CI; these are effect estimates, not descriptive bars.
@@ -292,3 +294,8 @@ was rejected by the manifest check. A substitute colormap and reduced
 resolution were used solely for this verification because cmocean was not
 installed in the verification environment. Local execution uses the actual
 curl colormap and 300 dpi.
+
+The paired-bar layout was subsequently verified with synthetic inputs:
+bar centers are closer within a pair than between adjacent categories,
+with native numerical swarm positions preserving the original values.
+R does not need to be rerun to regenerate these updated figures.
