@@ -536,3 +536,17 @@ categories. Results are local in
 `Resultados/EEG/PotenciaBandas/Estadistica_Mixto_Aditivo_Conjunto`.
 See [MIXED_JOINT_ADDITIVE.md](MIXED_JOINT_ADDITIVE.md) for details, execution,
 output/function dimensions, dependencies and verification.
+
+## 13. Global band power and behavior correlations
+
+Run `Correlaciones/analyze_power_behavior_correlations.py` after linear band
+power extraction and behavioral analysis. Compute the global mean weighting
+the five zones by their channel counts (128 EEG channels), then apply the
+configurable power scale (log10 by default). Correlate REY-condition theta
+and alpha with REY scores, AUT-condition theta and alpha with AUTs, and REY
+with AUTs. Each association is tested in Novelty, Habituation and both groups
+pooled. The 15 tests and scatterplots use outcome-specific behavioral and EEG
+exclusions, Pearson or Spearman correlations, and unadjusted two-sided p
+values. Results remain local in `Resultados/EEG/Correlaciones`.
+See [Correlaciones/README.md](Correlaciones/README.md) for execution,
+input/output dimensions, assumptions, dependencies and verification.
