@@ -35,6 +35,10 @@ The migrated extraction design uses a shared cleaning step per recording, follow
 | Stage | Files | Input and output |
 |---|---|---|
 | Configuration | config_protocolo.py, config_sujetos.py, config_regiones.py | Recording paths, subject-specific bad channels and ICA exclusions, event rules, bands, and channel regions |
+| EEG input audit | [eeg_power/audit_eeg_inputs.py](eeg_power/audit_eeg_inputs.py) | Historical audit of 24 candidate recordings before quality exclusion of 23; checks settings, channels, and event marks; subject 30 uses the merged FIF |
+| Final band power | [eeg_power/extract_theta_alpha_power.py](eeg_power/extract_theta_alpha_power.py) | Verifies approved clean/ICA cache for 23 participants; reconstructs 60 s intervals, archives full 1–30 Hz PSDs for 12 × 5 s epochs per condition, integrates theta/alpha power, and exports participant-condition-zone means |
+| Absolute-power statistics | [eeg_power/analyze_theta_alpha_power.py](eeg_power/analyze_theta_alpha_power.py) | Within-group condition × zone repeated-measures ANOVAs, regional and marginal paired condition contrasts; selectable linear/log10 participant power; local CSVs and PNGs |
+| Between-group absolute-power statistics | [eeg_power/analyze_theta_alpha_groups.py](eeg_power/analyze_theta_alpha_groups.py) | Group × condition × zone mixed ANOVA per band; 48 planned independent group contrasts at four scopes, marginal/main-effect figures; log10 default or linear |
 | Cleaning and orchestration | ejecutar_pipeline.py | BDF or FIF recording to cleaned Raw and ICA cache |
 | Segmentation | segmentacion.py | Status events and cleaned signal to validated blocks and 5 s windows |
 | Estimation | features.py | Windows or whole blocks to spectral, connectivity, and complexity measures |
@@ -53,13 +57,15 @@ Normalization, PCA, and statistical modelling follow the wide transformation. Ea
 | 60 | REY recall | 60 s | 60 at 30 s | 12 × 5 s |
 | 100 | AUT | 60 s | 100 at 30 s | 12 × 5 s |
 
-The second occurrence of each event code validates the midpoint of the same block. Sample intervals use half-open boundaries so adjacent windows do not share a sample. The original Status channel remains intact. Missing or inconsistent markers invalidate the affected condition and are recorded rather than silently shortening a block. The implementation also supports fixed intervals, intervals ending at a marker, and event-relative intervals; these alternatives do not change the current protocol by default.
+The second occurrence of each event code validates the midpoint of the same block. Sample intervals use half-open boundaries so adjacent windows do not share a sample. The original Status channel remains intact. The final band-power extractor recovers eight manually classified single-mark conditions using the next-screen transition and rejects unclassified or inconsistent timings. The legacy segmentation module alone can leave a single-mark condition as a partial 30 s block; do not use that partial output for the final band-power comparisons. The implementation also supports fixed intervals, intervals ending at a marker, and event-relative intervals; these alternatives do not change the current protocol by default.
 
 ### Shared cleaning and feature definitions
 
-The extraction pipeline specifies a 50 Hz notch filter, EXG1/EXG2 reference, optional bad-channel interpolation, 1–30 Hz FIR filtering, resampling to 500 Hz, and one manually reviewed ICA solution per subject. It assumes BioSemi 128 channel names and a Status channel. Reuse of cleaned data requires matching input content, settings, exclusions, relevant software versions, and cleaning code.
+The extraction pipeline specifies a 50 Hz notch filter, referencing to the mean of EXG1/EXG2 (confirmed by the experimenter as reference electrodes), optional bad-channel interpolation, 1–30 Hz FIR filtering, resampling to 500 Hz, and one manually reviewed ICA solution per subject. It assumes BioSemi 128 channel names and a Status channel. Reuse of cleaned data requires matching input content, settings, exclusions, relevant software versions, and cleaning code.
 
-The configured bands are delta 1–4 Hz, theta 4–8 Hz, alpha 8–12 Hz, and beta 12–30 Hz. Spectral parametrization, wSMI, permutation entropy, Lempel–Ziv complexity, and transfer entropy are computed on 5 s windows with their estimator-specific processing. LZC and TE are broadband; repeated values in band-labelled rows are not separate band estimates.
+The final absolute band-power extraction uses theta 4–8 Hz and alpha 8–12 Hz, integrates the linear PSD, and averages powers across channels within each zone and across 12 epochs. It retains the complete 1–30 Hz PSD tensor (23 × 3 × 12 × 128 × 146). Participants 12 and 23 are excluded from EEG; there is no additional residual-epoch rejection. See [the band-power README](eeg_power/README.md) for execution, dimensions and dependencies.
+
+The legacy feature pipeline's configured bands are delta 1–4 Hz, theta 4–8 Hz, alpha 8–12 Hz, and beta 12–30 Hz. Spectral parametrization, wSMI, permutation entropy, Lempel–Ziv complexity, and transfer entropy are computed on 5 s windows with their estimator-specific processing. LZC and TE are broadband; repeated values in band-labelled rows are not separate band estimates.
 
 wPLI is estimated once per 60 s block and band from twelve 5 s epochs jointly, using MNE-Connectivity with conventional wPLI, Fourier mode, and frequency-band averaging. Consecutive epochs are not independent participants. Only computed channel-pair values are mirrored when a symmetric matrix is constructed; the aggregate table keeps unique interregional pairs.
 
@@ -67,9 +73,9 @@ The output name spec_period_* replaces the former spec_theta_*: the quantity is 
 
 ### Outputs and quality controls
 
-The extraction output is EEG_features_subject_level.xlsx, with one row per subject × band × condition and separate sheets for provenance, intervals, issues, quality, and regions. Detailed NPZ arrays and JSON descriptors retain axes, channel/region names, interval definitions, parameters, and versions. Event records, the effective configuration, a code snapshot, and an execution log support auditing. Failed or partial computations are recorded; missing values are not replaced with zero. A completed run must still be checked for issues and valid contributions.
+The legacy multi-feature extraction output is EEG_features_subject_level.xlsx, with one row per subject × band × condition and separate sheets for provenance, intervals, issues, quality, and regions. Detailed NPZ arrays and JSON descriptors retain axes, channel/region names, interval definitions, parameters, and versions. Event records, the effective configuration, a code snapshot, and an execution log support auditing. Failed or partial computations are recorded; missing values are not replaced with zero. A completed run must still be checked for issues and valid contributions.
 
-The upstream implementation creates a separate directory for each run. Before it is adopted for final analyses, adapt this behavior to stable paths beneath Resultados and verify that a rerun safely replaces prior outputs.
+The final band-power extractor writes `power_psd.npz`, four power/timing CSV tables and `power_provenance.json` under Resultados/EEG/PotenciaBandas and replaces them on successful rerun. The upstream multi-feature pipeline still creates a separate directory for each run and needs separate review before adoption for other final analyses.
 
 ## Verification and dependencies
 
